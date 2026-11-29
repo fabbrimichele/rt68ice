@@ -23,7 +23,7 @@ case class Ym2149BusHarness() extends Component {
   controller.io.busState := io.busState
   Seq(
     controller.io.romBus, controller.io.ramBus, controller.io.ledBus,
-    controller.io.uartBus, controller.io.videoBus,
+    controller.io.uartBus, controller.io.midiBus, controller.io.videoBus,
     controller.io.counterBus, controller.io.ledsBus, controller.io.usbBus,
     controller.io.dipSwitchesBus, controller.io.cacheStatsBus,
     controller.io.timerBus, controller.io.spiBus, controller.io.i2cBus

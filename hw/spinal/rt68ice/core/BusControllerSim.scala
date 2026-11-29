@@ -18,6 +18,7 @@ object BusControllerSim extends App {
       dut.io.ramBus,
       dut.io.ledBus,
       dut.io.uartBus,
+      dut.io.midiBus,
       dut.io.videoBus,
       dut.io.sdRamBus,
       dut.io.counterBus,
@@ -90,6 +91,21 @@ object BusControllerSim extends App {
     assert(dut.io.sdRamBus.sel.toBoolean, "The final SDRAM word was not selected")
     assert(!dut.io.busErr.toBoolean, "The final SDRAM word raised BERR")
 
+    // The independent MIDI UART must select its own bus and return its data,
+    // without selecting the console UART. Register accesses use the upper byte.
+    dut.io.uartBus.dataIn #= 0x5A00
+    dut.io.midiBus.dataIn #= 0xA500
+    driveTransfer(0x021C4000L, busState = 2, uds = true, lds = false)
+    assert(dut.io.midiBus.sel.toBoolean && !dut.io.uartBus.sel.toBoolean,
+      "MIDI access did not select only the MIDI UART")
+    assert(!dut.io.busErr.toBoolean && dut.io.cpuBus.dataIn.toInt == 0xA500,
+      "MIDI read raised BERR or returned the wrong UART data")
+
+    driveTransfer(0x02104000L, busState = 2, uds = true, lds = false)
+    assert(dut.io.uartBus.sel.toBoolean && !dut.io.midiBus.sel.toBoolean,
+      "Console access also selected the MIDI UART")
+    assert(dut.io.cpuBus.dataIn.toInt == 0x5A00, "Console read returned MIDI data")
+
     driveTransfer(0xfffffff2L, busState = 2, uds = true, lds = true)
     assert(!dut.io.busErr.toBoolean, "An interrupt-acknowledge cycle raised BERR")
 
@@ -115,5 +131,6 @@ object BusControllerSim extends App {
     dut.io.uartBus.irq #= true
     sleep(1)
     assert(dut.io.ipl.toInt == 4, "UART did not request interrupt level 3")
+    println("Bus controller checks passed: READY, BERR, console/MIDI isolation and interrupt priorities")
   }
 }
