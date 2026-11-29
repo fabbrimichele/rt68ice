@@ -2,6 +2,13 @@
 TARGET = rt68ice
 TOP = Rt68IceTopLevel
 SCALA_PACKAGE = rt68ice
+# Include the optional cache profiling counters (0 = omit, 1 = include).
+CACHE_STATS ?= 0
+ifneq ($(CACHE_STATS),0)
+ifneq ($(CACHE_STATS),1)
+$(error CACHE_STATS must be 0 or 1)
+endif
+endif
 VERILOG_SOURCES = hw/gen/$(TOP).v
 MERGED_VHDL = hw/gen/mergeRTL.vhd
 MERGED_VERILOG = hw/gen/mergeRTL.v
@@ -47,7 +54,7 @@ all: images $(TARGET).bit
 # 1. Generate Verilog from SpinalHDL (The bridge)
 spinal: $(VERILOG_SOURCES) $(MERGED_VHDL)
 $(VERILOG_SOURCES) $(MERGED_VHDL): $(SPINAL_SOURCES) rom apps
-	sbt "runMain $(SCALA_PACKAGE).$(TOP)Verilog"
+	sbt "runMain $(SCALA_PACKAGE).$(TOP)Verilog --cache-stats=$(CACHE_STATS)"
 
 # 2. Synthesis
 $(TARGET).json: $(VERILOG_SOURCES) $(MERGED_VHDL)

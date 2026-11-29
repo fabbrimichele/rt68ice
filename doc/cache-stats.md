@@ -1,5 +1,55 @@
 # Cache performance counters (register ABI 1)
 
+## Build option
+
+The profiler is optional and **disabled by default**. This is an FPGA build
+choice; it is separate from starting/stopping counters at runtime.
+
+```sh
+make rt68ice.bit CACHE_STATS=0   # omit profiling hardware (default)
+make rt68ice.bit CACHE_STATS=1   # include profiling hardware for CACHSTAT.TOS
+```
+
+For Scala/Verilog generation alone:
+
+```sh
+sbt 'runMain rt68ice.Rt68IceTopLevelVerilog --cache-stats=0'
+sbt 'runMain rt68ice.Rt68IceTopLevelVerilog --cache-stats=1'
+```
+
+Switching the Make option regenerates the design through the existing
+elaboration dependencies. `sbt compile` alone does not generate a design.
+When omitted, no `CacheStatsDevice` is instantiated; the CPU cache remains
+present and unchanged. The `$02130000` window stays reserved: reads return
+zero, writes are ignored, the response is always ready and no IRQ is raised.
+No other device moves. `CACHSTAT.TOS` requires a profiler-enabled bitstream.
+
+## Build validation — 2026-11-29
+
+Scala compilation, `CacheStatsDeviceSim` and `DirectMappedCacheSim` pass.
+Both Make configurations elaborate successfully: generated RTL includes the
+profiler only for `CACHE_STATS=1`, and both retain 68000 mode. The disabled
+bus response is zero data, no IRQ and ready asserted. Invalid Make option
+values are rejected.
+
+The full `make rt68ice.bit CACHE_STATS=0` build passes synthesis, placement,
+routing and bitstream packing. Final reported clock frequencies pass their
+targets; the system-clock result is 30.14 MHz against a 25 MHz target.
+Compared with the saved profiler-enabled 68000 build, packed usage changes:
+
+| Resource | Profiler enabled baseline | Profiler disabled |
+| --- | ---: | ---: |
+| Combinational cells | 20,382 / 24,288 | 19,364 / 24,288 |
+| Flip-flops | 6,930 / 24,288 | 6,415 / 24,288 |
+| Block RAMs | 54 / 56 | 54 / 56 |
+
+This saves 1,018 combinational cells and 515 flip-flops. The enabled option
+was checked by elaboration and profiler simulation; it was not separately
+routed in this validation. Hardware testing of the new disabled bitstream
+is pending.
+
+## Counter operation (profiler-enabled builds)
+
 The counter peripheral observes the registered four-word SDRAM cache.
 The observer does not change the cache policy or clock rates. The current
 cache uses a single-entry posted-write buffer; see the event definitions below

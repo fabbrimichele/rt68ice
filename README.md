@@ -22,7 +22,9 @@ the cause remains unresolved. See the
 and [posted-write validation](doc/validation.md#single-entry-posted-write-buffer-validation-2026-11-18).
 Hardware tests do not establish complete external timing closure.
 
-[Cache profiling registers and CACHSTAT.TOS](doc/cache-stats.md) provide atomic
+The [cache profiler](doc/cache-stats.md) is disabled by default
+(`CACHE_STATS=0`). Build with `make rt68ice.bit CACHE_STATS=1` to include
+its registers for use with `CACHSTAT.TOS`. Profiler-enabled builds provide atomic
 snapshots of hits, misses, writes, elapsed time and read/write stall cycles.
 The write RAM-wait counter has a documented limitation with posted writes;
 it does not measure background write duration.
