@@ -18,20 +18,26 @@
   32K output, an EmuTOS temperature API and the module's EEPROM remain deferred.
   See the [module reference and validation results](ds3231.md).
 
+- **MIDI OUT (2026-11-29).** The independent T16450 UART, SN7407N output
+  interface and standalone monitor test are implemented and merged into
+  RT68ICE `main`. EmuTOS BIOS output and XBIOS `Midiws()` support are merged
+  into emutos-ice `master`; the companion C test is merged into emutos-apps
+  `main`. The user confirmed both tests work with the MT32-pi. SMF-PLAYer
+  (build Jun 2 1994) also plays MIDI successfully at 640x480 in 2 and 4 colours.
+  See the [MIDI OUT test documentation](midi.md),
+  [SN7407N schematic](../hw/kicad/midi-out/README.md) and
+  [EmuTOS software compatibility list](https://github.com/fabbrimichele/emutos-ice/blob/master/doc/software-compatibility.md).
+
 ## Planned features
 
 Suggested order; keep each feature in a separate branch.
 
-1. **Add MIDI IN/OUT.** Start with MIDI OUT using the
-   [SN7407N MIDI OUT schematic](../hw/kicad/midi-out/README.md).
-   MIDI UART bus integration and the [standalone MT32-pi / GM test](midi.md)
-   are implemented on `midi-out`; simulations pass, and MIDI OUT to an
-   MT32-pi was confirmed on hardware on 2026-11-29.
-   Implement the appropriate DIN electrical interfaces
-   (including opto-isolated input), UART operation at 31,250 baud and EmuTOS
-   MIDI BIOS support. Start with standalone loopback and sustained-traffic
-   tests. Add an RX FIFO only if testing demonstrates a need; direct Atari
-   MIDI ACIA compatibility is separate follow-up work.
+1. **Add MIDI IN.** Build the opto-isolated DIN input interface, connect UART
+   receive interrupts to the CPU and implement EmuTOS MIDI receive support.
+   Validate reception with standalone loopback and sustained-traffic tests.
+   Add an RX FIFO only if testing demonstrates a need; direct Atari MIDI ACIA
+   compatibility is separate follow-up work. MIDI OUT is complete as recorded
+   above.
 2. **Evaluate 68020 mode.** Verify TG68K's supported instructions and exception
    behavior, compare synthesis resources with 68000 mode, then check routed
    timing and run compatibility/performance tests. Keep the validated 68000
