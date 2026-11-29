@@ -16,7 +16,7 @@ import scala.language.postfixOps
 //noinspection SpellCheckingInspection
 //noinspection TypeAnnotation
 //noinspection ScalaWeakerAccess
-case class Rt68IceTopLevel(romFile: String) extends Component {
+case class Rt68IceTopLevel(romFile: String, enableCacheStats: Boolean = false) extends Component {
   val io = new Bundle {
     val led = out Bits(3 bits)
     val leds = out Bits(16 bits)
@@ -69,9 +69,16 @@ case class Rt68IceTopLevel(romFile: String) extends Component {
     cache.io.ramReadLineData := sdRamDevice.io.readLineData
     cache.io.mainBus <> bus.io.sdRamBus
 
-    val cacheStats = CacheStatsDevice(clockHz = clockCtrl.systemCd.frequency.getValue.toLong)
-    cacheStats.io.events := cache.io.events
-    cacheStats.io.bus <> bus.io.cacheStatsBus
+    if (enableCacheStats) {
+      val cacheStats = CacheStatsDevice(clockHz = clockCtrl.systemCd.frequency.getValue.toLong)
+      cacheStats.io.events := cache.io.events
+      cacheStats.io.bus <> bus.io.cacheStatsBus
+    } else {
+      // Reserve the register window without implementing the profiling counters.
+      bus.io.cacheStatsBus.dataIn := 0
+      bus.io.cacheStatsBus.irq := False
+      bus.io.cacheStatsBus.ready := True
+    }
 
     // Counter
     val counter = Counter()
@@ -159,6 +166,13 @@ case class Rt68IceTopLevel(romFile: String) extends Component {
 }
 
 object Rt68IceTopLevelVerilog extends App {
-  private val report = Config.spinal.generateVerilog(Rt68IceTopLevel(romFile = "monitor.hex"))
+  private val enableCacheStats = args.toList match {
+    case Nil | List("--cache-stats=0") => false
+    case List("--cache-stats=1") => true
+    case _ => sys.error("Usage: Rt68IceTopLevelVerilog [--cache-stats=0|--cache-stats=1]")
+  }
+  println(s"Cache profiler: ${if (enableCacheStats) "enabled" else "disabled"}")
+  private val report = Config.spinal.generateVerilog(
+    Rt68IceTopLevel(romFile = "monitor.hex", enableCacheStats = enableCacheStats))
   report.mergeRTLSource("mergeRTL") // Merge all rtl sources into mergeRTL.vhd and mergeRTL.v files
 }
