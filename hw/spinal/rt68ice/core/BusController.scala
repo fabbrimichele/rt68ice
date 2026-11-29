@@ -23,6 +23,7 @@ case class BusController() extends Component {
     val ramBus          = master(M68KDeviceBus())
     val ledBus          = master(M68KDeviceBus())
     val uartBus         = master(M68KDeviceBus())
+    val midiBus         = master(M68KDeviceBus())
     val videoBus        = master(M68KVideoBus())
     val sdRamBus        = master(M68KDeviceBus())
     val counterBus      = master(M68KDeviceBus())
@@ -111,6 +112,7 @@ case class BusController() extends Component {
   io.romBus.sel := False
   io.ledBus.sel := False
   io.uartBus.sel := False
+  io.midiBus.sel := False
   io.videoBus.palSel := False
   io.videoBus.ctrlSel := False
   io.counterBus.sel := False
@@ -134,25 +136,25 @@ case class BusController() extends Component {
   // ignored by the CPU.
   val interruptAckMapping = MaskMapping(0xFFFFFFF0L, 0xFFFFFFF0L)
   // Boot vectors look at the absolute first 8 bytes via a 3-bit wildcard mask
-  val bootMapping     = MaskMapping(0x00000000L, 0xFFFFFFF8L)
-  val ramMapping      = SizeMapping(0x00000000L, 1 KiB)   // $00000000 - $000003FF, overlays SDRAM
-  val sdRamMapping    = SizeMapping(0x00000000L, 32 MiB)  // $00000000 - $01FFFFFF
-  val vidFbMapping    = SizeMapping(0x02000000L, 128 KiB) // $02000000 - $0201FFFF; first 75 KiB used
-  val ledMapping      = SizeMapping(0x02100000L, 16 KiB)  // $02100000 - $02103FFF
-  val uartMapping     = SizeMapping(0x02104000L, 16 KiB)  // $02104000 - $02107FFF
-  val vidPalMapping   = SizeMapping(0x02108000L, 16 KiB)  // $02108000 - $0210BFFF
-  val vidCtrlMapping  = SizeMapping(0x0210C000L, 16 KiB)  // $0210C000 - $0210FFFF
-  val counterMapping  = SizeMapping(0x02110000L, 16 KiB)  // $02110000 - $02113FFF
-  val ledsMapping     = SizeMapping(0x02114000L, 16 KiB)  // $02114000 - $02117FFF
-  val usbMapping      = SizeMapping(0x02118000L, 16 KiB)  // $02118000 - $0211BFFF
-  val timerMapping    = SizeMapping(0x0211C000L, 16 KiB)  // $0211C000 - $0211FFFF
-  val spiMapping      = SizeMapping(0x02120000L, 16 KiB)  // $02120000 - $02123FFF
-  val psgMapping      = SizeMapping(0x02124000L, 16 KiB)  // $02124000 - $02127FFF
-  //val ds1302Mapping   = SizeMapping(0x02128000L, 16 KiB)  // $02128000 - $0212BFFF
-  val i2cMapping   = SizeMapping(0x02128000L, 16 KiB)  // $02128000 - $0212BFFF
-  val dipSwitchesMapping = SizeMapping(0x0212C000L, 16 KiB)  // $0212C000 - $0212FFFF
-  val cacheStatsMapping = SizeMapping(0x02130000L, 16 KiB) // $02130000 - $02133FFF
-  val romMapping      = SizeMapping(0x021C0000L, 16 KiB)  // $021C0000 - $021C3FFF
+  val bootMapping         = MaskMapping(0x00000000L, 0xFFFFFFF8L)
+  val ramMapping          = SizeMapping(0x00000000L, 1 KiB)   // $00000000 - $000003FF, overlays SDRAM
+  val sdRamMapping        = SizeMapping(0x00000000L, 32 MiB)  // $00000000 - $01FFFFFF
+  val vidFbMapping        = SizeMapping(0x02000000L, 128 KiB) // $02000000 - $0201FFFF; first 75 KiB used
+  val ledMapping          = SizeMapping(0x02100000L, 16 KiB)  // $02100000 - $02103FFF
+  val uartMapping         = SizeMapping(0x02104000L, 16 KiB)  // $02104000 - $02107FFF
+  val vidPalMapping       = SizeMapping(0x02108000L, 16 KiB)  // $02108000 - $0210BFFF
+  val vidCtrlMapping      = SizeMapping(0x0210C000L, 16 KiB)  // $0210C000 - $0210FFFF
+  val counterMapping      = SizeMapping(0x02110000L, 16 KiB)  // $02110000 - $02113FFF
+  val ledsMapping         = SizeMapping(0x02114000L, 16 KiB)  // $02114000 - $02117FFF
+  val usbMapping          = SizeMapping(0x02118000L, 16 KiB)  // $02118000 - $0211BFFF
+  val timerMapping        = SizeMapping(0x0211C000L, 16 KiB)  // $0211C000 - $0211FFFF
+  val spiMapping          = SizeMapping(0x02120000L, 16 KiB)  // $02120000 - $02123FFF
+  val psgMapping          = SizeMapping(0x02124000L, 16 KiB)  // $02124000 - $02127FFF
+  val i2cMapping          = SizeMapping(0x02128000L, 16 KiB)  // $02128000 - $0212BFFF
+  val dipSwitchesMapping  = SizeMapping(0x0212C000L, 16 KiB)  // $0212C000 - $0212FFFF
+  val cacheStatsMapping   = SizeMapping(0x02130000L, 16 KiB)  // $02130000 - $02133FFF
+  val romMapping          = SizeMapping(0x021C0000L, 16 KiB)  // $021C0000 - $021C3FFF
+  val midiMapping         = SizeMapping(0x021C4000L, 16 KiB)  // $021C4000 - $021C7FFF
 
   saveMemoryLayout(
     "doc/memory_layout.md",
@@ -172,6 +174,7 @@ case class BusController() extends Component {
     "PSG" -> psgMapping,
     "I2C" -> i2cMapping,
     "DIP SWITCHES" -> dipSwitchesMapping,
+    "MIDI" -> midiMapping,
     "CACHE STATS" -> cacheStatsMapping,
     "MAIN ROM" -> romMapping,
   )
@@ -192,6 +195,8 @@ case class BusController() extends Component {
     io.ledBus.sel := True
   } elsewhen uartMapping.hit(address) {
     io.uartBus.sel := True
+  } elsewhen midiMapping.hit(address) {
+    io.midiBus.sel := True
   } elsewhen vidPalMapping .hit(address) {
     io.videoBus.palSel := True
   } elsewhen vidCtrlMapping .hit(address) {
@@ -227,7 +232,7 @@ case class BusController() extends Component {
   val buses = List(
     io.romBus, io.ramBus, io.ledBus, io.uartBus, io.videoBus,
     io.counterBus, io.ledsBus, io.dipSwitchesBus, io.usbBus,
-    io.timerBus, io.spiBus, io.cacheStatsBus, io.i2cBus
+    io.timerBus, io.spiBus, io.cacheStatsBus, io.i2cBus, io.midiBus,
   )
 
   for (bus <- buses) {
@@ -262,6 +267,8 @@ case class BusController() extends Component {
     io.cpuBus.dataIn := io.ledBus.dataIn
   } elsewhen io.uartBus.sel {
     io.cpuBus.dataIn := io.uartBus.dataIn
+  } elsewhen io.midiBus.sel {
+    io.cpuBus.dataIn := io.midiBus.dataIn
   } elsewhen (io.videoBus.palSel || io.videoBus.ctrlSel || io.videoBus.fbSel) {
     io.cpuBus.dataIn := io.videoBus.dataIn
   } elsewhen io.sdRamBus.sel {

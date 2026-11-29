@@ -22,7 +22,8 @@ case class Rt68IceTopLevel(romFile: String) extends Component {
     val leds = out Bits(16 bits)
     val btn_rst = in Bool()
     val dip_switches = in Bits(3 bits)
-    val uart = master(Uart()) // Expose UART pins (txd, rxd), must be defined in the constraints file
+    val uart = master(Uart())
+    val midi = master(Uart())
     val gpdi = master(Gpdi())
     val sdram = master(SdRam())
     val usb1 = master(Usb())
@@ -110,6 +111,11 @@ case class Rt68IceTopLevel(romFile: String) extends Component {
     val uartDevice = T16450Device()
     uartDevice.io.uart <> io.uart
     bus.io.uartBus <> uartDevice.io.bus
+
+    // MIDI UART Device
+    val midiDevice = T16450Device()
+    midiDevice.io.uart <> io.midi
+    bus.io.midiBus <> midiDevice.io.bus
 
     // Video Device
     val vgaDevice = VgaDevice(vgaCd = clockCtrl.vgaCd)

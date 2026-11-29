@@ -129,6 +129,12 @@ IOBUF PORT "uart_txd" IO_TYPE=LVCMOS33;
 LOCATE COMP "uart_rxd" SITE "A9";
 IOBUF PORT "uart_rxd" IO_TYPE=LVCMOS33;
 
+// Midi
+LOCATE COMP "midi_txd" SITE "K4";
+IOBUF PORT "midi_txd" IO_TYPE=LVCMOS33;
+LOCATE COMP "midi_rxd" SITE "H3";
+IOBUF PORT "midi_rxd" IO_TYPE=LVCMOS33 PULLMODE=UP; // TODO: remove PULLMODE=UP when implementing MIDI IN
+
 // HDMI
 LOCATE COMP "gpdi_dp[0]" SITE "G1"; # Blue +
 LOCATE COMP "gpdi_dn[0]" SITE "F1"; # Blue -

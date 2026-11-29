@@ -27,6 +27,15 @@ snapshots of hits, misses, writes, elapsed time and read/write stall cycles.
 The write RAM-wait counter has a documented limitation with posted writes;
 it does not measure background write duration.
 
+## MIDI OUT (bring-up)
+
+A second T16450 UART provides MIDI OUT at 31,250 baud through an SN7407N
+interface. The standalone [MT32-pi / General MIDI test](doc/midi.md) provides
+tones, scales, percussion, UART status and panic messages. Serial framing and
+program behavior passed co-simulation. MIDI OUT through the SN7407N interface
+to an MT32-pi was confirmed on hardware on 2026-11-29.
+EmuTOS MIDI BIOS support and MIDI IN are not implemented yet.
+
 ## RTC
 
 The [DS1302 RTC](doc/ds1302.md) interface has been replaced with generic I²C

@@ -22,7 +22,12 @@
 
 Suggested order; keep each feature in a separate branch.
 
-1. **Add MIDI IN/OUT.** Implement the appropriate DIN electrical interfaces
+1. **Add MIDI IN/OUT.** Start with MIDI OUT using the
+   [SN7407N MIDI OUT schematic](../hw/kicad/midi-out/README.md).
+   MIDI UART bus integration and the [standalone MT32-pi / GM test](midi.md)
+   are implemented on `midi-out`; simulations pass, and MIDI OUT to an
+   MT32-pi was confirmed on hardware on 2026-11-29.
+   Implement the appropriate DIN electrical interfaces
    (including opto-isolated input), UART operation at 31,250 baud and EmuTOS
    MIDI BIOS support. Start with standalone loopback and sustained-traffic
    tests. Add an RX FIFO only if testing demonstrates a need; direct Atari
