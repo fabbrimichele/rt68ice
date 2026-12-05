@@ -10,8 +10,8 @@ import scala.language.postfixOps
 /*
 Four-word direct-mapped cache: 1,024 lines, 8 KiB of data.
 Address bits: tag [24:13], slot [12:3], word offset [2:1], byte offset [0].
-Each memory entry stores 76 bits: 12-bit tag + 64-bit line data.
-A separate 1,024-bit register holds one valid bit per line.
+Each memory entry stores 77 bits: valid + 12-bit tag + 64-bit line data.
+After reset, a 1,024-cycle sweep invalidates every entry before accepting requests.
 In the packed data, word 0 is bits [15:0], word 3 is bits [63:48].
 
 Read misses fetch an eight-byte-aligned SDRAM burst and cache all four words.
@@ -38,8 +38,9 @@ case class DirectMappedCache() extends Component {
   val active = io.mainBus.sel && (io.mainBus.uds || io.mainBus.lds)
   val isWrite = active && io.mainBus.wr
   val isRead = active && !io.mainBus.wr
-  val cache = Mem(Bits(76 bits), 1024)
-  val valid = Reg(Bits(1024 bits)) init 0
+  val cache = Mem(Bits(77 bits), 1024)
+  val clearSlot = Reg(UInt(10 bits)) init 0
+  val clearing = Bool()
 
   // Capture the current CPU request in the system clock domain. Reads retain
   // it through completion; posted writes use the separate pending entry below.
@@ -68,12 +69,12 @@ case class DirectMappedCache() extends Component {
   val tag = requestAddress(24 downto 13)
   val requestSlot = requestAddress(12 downto 3).asUInt
   val wordOffset = requestAddress(2 downto 1).asUInt
-  val isValid = Reg(Bool())
   val readEnable = Bool()
   val writeEnable = Bool()
 
   val slot = io.mainBus.address(12 downto 3).asUInt
   val line = cache.readSync(slot, readEnable)
+  val isValid = line(76)
 
   val updateWriteHit = Bool()
   val writeData = Bits(64 bits)
@@ -99,11 +100,14 @@ case class DirectMappedCache() extends Component {
     writeData := responseData
   }
 
-  cache.write(requestSlot, tag ## writeData, writeEnable)
+  // One write port serves reset invalidation, fills and write-hit updates.
+  // Old tags/data need not survive invalidation, so clear the complete entry.
+  cache.write(Mux(clearing, clearSlot, requestSlot),
+    Mux(clearing, B(0, 77 bits), B"1" ## tag ## writeData), writeEnable)
 
   io.mainBus.irq := False
   io.mainBus.dataIn := 0
-  io.mainBus.ready := True
+  io.mainBus.ready := False
   io.ramBus.sel := ramSelected
   when (writePending) {
     io.ramBus.address := pendingWriteAddress
@@ -125,6 +129,7 @@ case class DirectMappedCache() extends Component {
     ramSelected := False
   }
 
+  clearing := False
   readEnable := False
   writeEnable := False
   updateWriteHit := False
@@ -138,12 +143,23 @@ case class DirectMappedCache() extends Component {
   io.events.writeRamWait := False
 
   new StateMachine {
-    val idle = new State with EntryPoint
+    val invalidate = new State with EntryPoint
+    val idle = new State
     val readLookup = new State
     val readDramWait = new State
     val writeDramWait = new State
 
+    invalidate.whenIsActive {
+      clearing := True
+      writeEnable := True
+      clearSlot := clearSlot + 1
+      when(clearSlot === 1023) {
+        goto(idle)
+      }
+    }
+
     idle.whenIsActive {
+      io.mainBus.ready := True
       when(active) {
         requestAddress := io.mainBus.address
         requestData := io.mainBus.dataOut
@@ -151,7 +167,6 @@ case class DirectMappedCache() extends Component {
         // Read misses fill a complete four-word line even for CPU byte reads.
         requestUds := io.mainBus.uds || isRead
         requestLds := io.mainBus.lds || isRead
-        isValid := valid(slot)
       }
       when(isRead) {
         // Read
@@ -201,7 +216,8 @@ case class DirectMappedCache() extends Component {
       val lineData = line(63 downto 0)
 
       when(isValid && lineTag === tag) {
-        // Hit
+        // Hit: validity arrives with the synchronous tag/data read.
+        io.mainBus.ready := True
         io.events.readHit := True
         io.mainBus.dataIn := wordOffset.mux(
           0 -> lineData(15 downto 0),
@@ -232,7 +248,6 @@ case class DirectMappedCache() extends Component {
         ramSelected := False
         io.mainBus.ready := True
         writeEnable := True
-        valid(requestSlot) := True
         io.mainBus.dataIn := wordOffset.mux(
           0 -> responseData(15 downto 0),
           1 -> responseData(31 downto 16),
