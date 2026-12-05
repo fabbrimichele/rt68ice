@@ -6,6 +6,46 @@ For measured changes at every step, see the
 [performance progression](validation.md#cache-performance-progression).
 The dated results below describe successive historical versions.
 
+## RAM-backed cache validity — 2026-11-29
+
+The `cache-valid-in-bram` branch stores each line's valid bit alongside its
+12-bit tag and 64 data bits, making each entry 77 bits wide. It removes the
+separate 1,024-bit valid register and its selection/update logic. The cache
+still maps to five DP16KD block RAMs configured 18 bits wide (90 bits of
+allocated width per entry), so no additional block RAM is required.
+
+After FPGA/system reset, an initialization state writes an invalid entry to
+each of the 1,024 slots, one per clock. It holds the CPU ready response low
+until the sweep finishes and makes no SDRAM request. The writes clear only
+the cache entries; SDRAM contents are untouched. The sweep takes 40.96 us at
+25 MHz, plus the state-machine entry overhead. A reset during initialization
+restarts the sweep. Normal operation uses the existing synchronous lookup:
+validity arrives with the tag and data, without another hit or miss cycle.
+Burst fills, byte/word write-hit updates and posted-write ordering are unchanged.
+
+`DirectMappedCacheSim` passes the existing latency, burst, byte-lane, conflict,
+write-hit and posted-write checks, plus exhaustive reset invalidation across
+all 1,024 slots. It also checks a zero-tag entry cannot falsely hit after the
+sweep, a reset during initialization restarts it, and a CPU read held through
+initialization is serviced after the sweep.
+
+Both FPGA resource measurements below use the 68000 configuration with the
+profiler disabled and the same build settings:
+
+| Packed resource | Valid bits in registers | Valid bits in cache RAM |
+| --- | ---: | ---: |
+| Combinational cells | 19,364 / 24,288 | 16,880 / 24,288 |
+| Flip-flops | 6,415 / 24,288 | 5,401 / 24,288 |
+| Block RAMs | 54 / 56 | 54 / 56 |
+
+This saves 2,484 combinational cells and 1,014 flip-flops, leaving 7,408
+combinational cells free (about 30%). The complete `make rt68ice.bit
+CACHE_STATS=0` build passes synthesis, placement, routing and bitstream packing.
+Final reported clock frequencies pass their targets; the system-clock result
+is 30.94 MHz against a 25 MHz target. Hardware validation is pending. Recheck standalone
+SDRAM tests, EmuTOS RAM/file operations and the same CoreMark executable on
+the board before marking this configuration hardware-validated.
+
 ## Standalone 32 MiB RAM test
 
 `sw/app/asm/sdram_test.asm` now targets the expanded SDRAM window ending at

@@ -213,6 +213,25 @@ object DirectMappedCacheSim extends App {
       result
     }
 
+    // RAM validity is swept after each reset. No downstream access may escape
+    // during initialization, and an idle CPU is released once the sweep ends.
+    def waitForInitialization(): Unit = {
+      dut.clockDomain.waitSampling(2)
+      sleep(1)
+      var cycles = 0
+      while (!main.ready.toBoolean && cycles < 1030) {
+        assert(!ram.sel.toBoolean && !ram.wr.toBoolean,
+          "Invalidation must not access SDRAM")
+        assert(!dut.io.events.readHit.toBoolean && !dut.io.events.readMiss.toBoolean &&
+          !dut.io.events.writeRequest.toBoolean, "Invalidation must not count as a CPU transaction")
+        dut.clockDomain.waitSampling()
+        sleep(1)
+        cycles += 1
+      }
+      assert(main.ready.toBoolean && cycles >= 1000 && cycles <= 1024,
+        s"Expected a bounded 1024-entry initialization sweep, observed $cycles cycles")
+    }
+
     // Initialize every input with the CPU bus idle.
     main.address #= 0
     main.dataOut #= 0
@@ -225,9 +244,7 @@ object DirectMappedCacheSim extends App {
     ram.ready #= true
     ram.irq #= false
 
-    // waitSampling counts only clock edges with reset released.
-    // Allow two such edges for the state machine to enter Idle.
-    dut.clockDomain.waitSampling(2)
+    waitForInitialization()
 
     // ------- Read -------
     ram.ready #= false
@@ -364,7 +381,7 @@ object DirectMappedCacheSim extends App {
     dut.clockDomain.assertReset()
     dut.clockDomain.waitRisingEdge(2)
     dut.clockDomain.deassertReset()
-    dut.clockDomain.waitSampling(2)
+    waitForInitialization()
 
     // The previously cached address must miss after reset.
     ram.ready #= false
@@ -822,5 +839,62 @@ object DirectMappedCacheSim extends App {
       missCases += 1
     }
     println(s"Write-hit update checks passed: $hitCases hit cases and $missCases conflicting-miss cases")
+
+    // ------- Reset must invalidate every slot, including both endpoints -------
+    // Fill all slots with one tag before reset; backing RAM changes independently.
+    for (slot <- 0 until 1024) {
+      val address = 0x100000L + slot * 8
+      ramWords(address) = 0x8000 | slot
+      readStoredWord(address, expectHit = false)
+      readStoredWord(address, expectHit = true)
+      ramWords(address) = 0x4000 | slot
+    }
+    dut.clockDomain.assertReset()
+    dut.clockDomain.waitRisingEdge(2)
+    dut.clockDomain.deassertReset()
+    waitForInitialization()
+    // The swept entries contain zero tags/data. Tag zero must still miss:
+    // clearing data/tag alone is not a substitute for clearing the valid bit.
+    ramWords(0L) = 0xACE1
+    assert(readStoredWord(0L, expectHit = false) == 0xACE1)
+    for (slot <- 0 until 1024) {
+      val address = 0x100000L + slot * 8
+      assert(readStoredWord(address, expectHit = false) == (0x4000 | slot),
+        s"Reset must invalidate slot $slot even when the tag is unchanged")
+      readStoredWord(address, expectHit = true)
+    }
+
+    // ------- A CPU read held through reset initialization must not be lost -------
+    // Interrupt a sweep halfway through, then verify it restarts in full.
+    dut.clockDomain.assertReset()
+    dut.clockDomain.waitRisingEdge(2)
+    dut.clockDomain.deassertReset()
+    dut.clockDomain.waitSampling(400)
+    sleep(1)
+    assert(!main.ready.toBoolean && !ram.sel.toBoolean)
+    dut.clockDomain.assertReset()
+    dut.clockDomain.waitRisingEdge(2)
+    dut.clockDomain.deassertReset()
+    ram.ready #= false
+    val queuedAddress = 0x101ff8L
+    startRead(queuedAddress)
+    var queuedCycles = 0
+    while (!ram.sel.toBoolean && queuedCycles < 1032) {
+      assert(!main.ready.toBoolean, "A queued read must not finish before initialization and lookup")
+      assert(!dut.io.events.readHit.toBoolean, "Stale RAM validity must not produce a hit")
+      dut.clockDomain.waitSampling()
+      sleep(1)
+      queuedCycles += 1
+    }
+    assert(queuedCycles >= 1024 && queuedCycles < 1032,
+      s"Reset during a sweep must restart invalidation; observed $queuedCycles cycles")
+    checkRamRead(queuedAddress)
+    dut.clockDomain.waitSampling()
+    sleep(1)
+    respondFromRam(0xBEEF)
+    finishRead()
+    assert(readStoredWord(queuedAddress, expectHit = true) == 0xBEEF)
+    println("RAM validity checks passed: all 1024 slots, reset sweep restart, queued request, unchanged hit/miss pipeline")
+
   }
 }
