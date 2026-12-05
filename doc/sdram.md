@@ -8,7 +8,8 @@ The dated results below describe successive historical versions.
 
 ## RAM-backed cache validity — 2026-11-29
 
-The `cache-valid-in-bram` branch stores each line's valid bit alongside its
+The RAM-backed validity change is merged into `main` in
+[PR #54](https://github.com/fabbrimichele/rt68ice/pull/54). It stores each line's valid bit alongside its
 12-bit tag and 64 data bits, making each entry 77 bits wide. It removes the
 separate 1,024-bit valid register and its selection/update logic. The cache
 still maps to five DP16KD block RAMs configured 18 bits wide (90 bits of
@@ -42,9 +43,31 @@ This saves 2,484 combinational cells and 1,014 flip-flops, leaving 7,408
 combinational cells free (about 30%). The complete `make rt68ice.bit
 CACHE_STATS=0` build passes synthesis, placement, routing and bitstream packing.
 Final reported clock frequencies pass their targets; the system-clock result
-is 30.94 MHz against a 25 MHz target. Hardware validation is pending. Recheck standalone
-SDRAM tests, EmuTOS RAM/file operations and the same CoreMark executable on
-the board before marking this configuration hardware-validated.
+is 30.94 MHz against a 25 MHz target.
+
+Hardware results reported through 2026-12-06:
+
+- All five standalone SDRAM integrity/stress tests passed; the copy benchmark
+  remained at 3,329 cycles.
+- YAARTTT 0.2.3 tested ST-RAM from `$00026AE8` to `$01F80000`: four complete
+  passes had zero errors, and pass five continued cleanly through pattern
+  `2020` in the supplied log. No completion of pass five is claimed.
+- The same 68000 CoreMark executable validated at 15.163002 iterations/sec
+  (200 iterations, 2,638 ticks, 13.189999 reported seconds). The previous
+  32 MiB result was 15.180265 iterations/sec with 2,635 ticks: the difference
+  is three timer ticks (15 ms), about 0.11% in throughput. These single runs
+  are consistent with preserved performance, not evidence of a meaningful
+  regression.
+- The user reports much faster bitstream builds, estimating about 170,000
+  iterations versus 400,000 previously. The tool stage and wall times were
+  not recorded, so this is not a controlled build-time measurement.
+
+See the [detailed hardware validation](validation.md#ram-backed-cache-validity-hardware-validation-2026-12-06).
+Exact programmed bitstream/executable hashes were not supplied. Reset,
+power-cycle/flash-boot and file-I/O checks have not been newly reported for
+this version; related-clock and external-interface timing sign-off remain
+separate work. No EmuTOS source or image change was required for this FPGA
+cache optimization.
 
 ## Standalone 32 MiB RAM test
 

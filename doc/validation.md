@@ -1,6 +1,6 @@
 # RT68ICE validation results
 
-Recorded: 2026-11-05. Updated with posted-write hardware results: 2026-11-18.
+Recorded: 2026-11-05. Latest update: RAM-backed cache validity, 2026-12-06.
 
 These results summarize tests run on the board by the user and reported during
 the EmuTOS porting session. They provide an initial CPU, memory and storage
@@ -35,7 +35,7 @@ captured. The display mode used during testing was not recorded.
 ## Summary
 
 See the [complete cache performance progression](#cache-performance-progression)
-and [current posted-write results](#single-entry-posted-write-buffer-validation-2026-11-18).
+and [RAM-backed cache validity results](#ram-backed-cache-validity-hardware-validation-2026-12-06).
 
 The original rows below describe the uncached baseline. Later cache results
 are recorded separately in [cached-system validation](#cached-system-validation-2026-11-14)
@@ -923,11 +923,13 @@ ranges, clocks, coverage and provenance.
 | Write-hit updates, explicit mux implementation (`4074442`) | 4 | 14.324082 | +13.88% | +104.25% |
 | Write-hit updates, Vec/byte-override refactor | 4 | 14.316391 | -0.05% | +104.14% |
 | Single-entry posted-write buffer | 3 | 15.170670 | +5.97% | +116.32% |
+| 32 MiB expansion / top-of-RAM EmuTOS (2026-11-23) | 1 | 15.180265 | +0.06% | +116.46% |
+| RAM-backed validity, profiler disabled (2026-12-06) | 1 | 15.163002 | -0.11% | +116.21% |
 
 The initial cache removed the largest bottleneck. Registration traded some
 throughput for registered interfaces; larger burst lines recovered it. Keeping
 lines cached on write hits and posting one write then raised throughput about
-20.6% beyond the dedicated-input-stage baseline. The final score is **2.16x**
+20.6% beyond the dedicated-input-stage baseline. The posted-write score is **2.16x**
 uncached. Differences of one or two timer ticks around the input-stage and
 Vec refactor steps should not be treated as isolated optimization effects.
 
@@ -1097,3 +1099,75 @@ All posted per-clock timing results passed, with system Fmax 30.81 MHz against
 comparison or full external-interface/CDC sign-off was established. EmuTOS
 still needs its DS3231 driver before it can boot using this RTC interface;
 EEPROM and alarm support remain deferred.
+
+
+## RAM-backed cache validity hardware validation (2026-12-06)
+
+The FPGA cache-validity implementation (`b3cccf3`, merged into `main` in
+`04e9c32` / PR #54) moves the 1,024 valid bits into the cache's existing
+block RAM. The system remains TG68K 68000 at 25 MHz, SDRAM at 50 MHz, 32 MiB
+SDRAM and 31.5 MiB EmuTOS ST-RAM; the profiler is disabled. EmuTOS source and
+image changes were not required. These references identify the implementation,
+not independently verified hashes of the programmed bitstream or executable.
+
+### SDRAM diagnostics and YAART
+
+The supplied monitor log reports passes for Data Bus Integrity, Address Alias
+(including CPU bit 24), Timing Stress, Upper SDRAM Stress, and longwords across
+16 MiB / the top of 32 MiB. The copy benchmark remains **3,329 cycles**, matching
+the previous 32 MiB result.
+
+The supplied YAARTTT 0.2.3 TT-version log selects ST-RAM and reports the range
+`$00026AE8` to `$01F80000`. It shows **four complete passes with zero errors**,
+with pass five continuing cleanly through its 8-bit moving-inversions pattern
+`2020`. The log has no elapsed times or completed fifth pass.
+
+### CoreMark
+
+One run of the same `COREMARK.TOS` executable validated:
+
+```text
+CoreMark Size    : 666
+Total ticks      : 2638
+Total time (secs): 13.189999
+Iterations/Sec   : 15.163002
+Iterations       : 200
+Compiler version : GCC8.2.1 20181017
+Compiler flags   : -O2 -mcpu=68000 -fomit-frame-pointer -DPERFORMANCE_RUN=1
+Memory location  : Code and data in RAM
+seedcrc          : 0xe9f5
+[0]crclist       : 0xe714
+[0]crcmatrix     : 0x1fd7
+[0]crcstate      : 0x8e3a
+[0]crcfinal      : 0x382f
+Correct operation validated.
+```
+
+The prior 32 MiB result was 15.180265 iterations/sec (200 iterations,
+2,635 ticks). This run takes three more 200 Hz timer ticks, or 15 ms, and
+throughput is about **0.11% lower**. It is also within about 0.05% of the earlier
+posted-write mean of 15.170670 iterations/sec. Together with the unchanged
+copy benchmark, this is consistent with preserved performance. A pair of
+single runs does not establish a meaningful performance change or isolate
+this RTL optimization's effect.
+
+### Resources, timing and build observations
+
+The user supplied the matching resource and timing reports: 16,880/24,288
+combinational cells, 5,401/24,288 flip-flops, and 54/56 block RAMs. Relative to
+the profiler-disabled register-validity build, this saves 2,484 combinational
+cells and 1,014 flip-flops, with no additional block RAM. The cache itself
+still uses five DP16KD blocks. All six reported clock-domain frequencies pass;
+the system clock achieves 30.94 MHz against its 25 MHz target.
+
+The user estimates the build now takes about 170,000 iterations rather than
+400,000 (about 58% fewer). The exact tool stage, wall-clock durations and paired
+build logs were not supplied; this is a qualitative build-speed observation,
+not a proportional timing measurement.
+
+The cache simulation also passes reset invalidation of all 1,024 entries,
+restart during the sweep, a queued read during initialization, zero-tag
+invalidation, and existing hit/miss latency and posted-write checks. These
+checks and clean board runs do not establish complete external SDRAM or
+clock-domain-crossing timing sign-off. Reset, power-cycle/flash-boot and
+file-I/O checks have not been newly reported for this version.

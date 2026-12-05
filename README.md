@@ -22,6 +22,12 @@ the cause remains unresolved. See the
 and [posted-write validation](doc/validation.md#single-entry-posted-write-buffer-validation-2026-11-18).
 Hardware tests do not establish complete external timing closure.
 
+Cache validity is now stored in the existing block RAM, saving 2,484 logic
+cells and 1,014 flip-flops without additional block RAM. Reported board tests
+passed all SDRAM diagnostics and four complete YAART passes; one CoreMark run
+validated at 15.163002 iterations/s, consistent with the previous baseline.
+See [RAM-backed validity validation](doc/validation.md#ram-backed-cache-validity-hardware-validation-2026-12-06).
+
 The [cache profiler](doc/cache-stats.md) is disabled by default
 (`CACHE_STATS=0`). Build with `make rt68ice.bit CACHE_STATS=1` to include
 its registers for use with `CACHSTAT.TOS`. Profiler-enabled builds provide atomic
