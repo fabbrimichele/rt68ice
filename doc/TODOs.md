@@ -51,18 +51,18 @@ Suggested order; keep each feature in a separate branch.
    the 68000 fallback and headroom for SDRAM video. The CPU type currently
    requires a Scala selection and rebuild; a build-time selector remains a
    possible follow-up. The external data bus remains 16 bits.
-3. **Replace T16450 UART with [GHswitt/uart16750](https://github.com/GHswitt/uart16750).**
-   Adapt the 68000 bus wrapper while preserving existing register addresses,
-   upper-byte accesses and console/MIDI baud rates. Target three UART
-   instances and update firmware/EmuTOS FIFO initialization and receive-IRQ
-   handling, including draining buffered bytes and handling receive timeouts.
-   Provide an ECP5-compatible FIFO implementation with the required immediate
-   head-word output. Measure one and three instances with the current toolchain,
-   then check the complete 68020 design's resources and routed timing. Decide
-   between distributed RAM and block RAM using those measurements; only two
-   block RAMs are currently free, while moving the existing framebuffer to
-   SDRAM could release its 38 blocks. Do not assume the combined UART/video
-   changes fit before synthesis and routing.
+3. **Finish UART16750 FIFO and receive support.** Console and MIDI now use
+   [GHswitt/uart16750](https://github.com/GHswitt/uart16750), with the original
+   register addresses, upper-byte accesses and baud rates preserved. On
+   2026-12-06, MIDI playback, console operation and serial upload/boot of the
+   existing EmuTOS image worked on hardware. The two-UART 68020 build uses
+   21,606/24,288 logic cells, 5,913 flip-flops and 54/56 block RAMs; system
+   timing passes at 28.27 MHz against 25 MHz. See [serial validation](serial.md#uart16750-integration-2026-12-06).
+   Enable and validate the 16/64-byte FIFOs in monitor/EmuTOS software, including
+   transmit batching, receive-IRQ draining, receive timeouts and sustained
+   traffic/overflow checks. Evaluate faster console uploads with transfer
+   integrity checks and matching host-tool support. Defer the third UART to
+   preserve resources for SDRAM video; the MIDI UART can serve MIDI IN and OUT.
 4. **Test FreeMiNT.** Start with a minimal 68000-compatible setup using the
    existing EmuTOS services, without Atari-specific hardware drivers. Verify
    machine detection, timer scheduling, keyboard, storage and memory handling.
@@ -78,6 +78,11 @@ Suggested order; keep each feature in a separate branch.
    and switching buffers at vertical blank. Preserve the FPGA framebuffer as
    a bring-up fallback where resources permit. Double buffering needs software
    support; it is not automatically enabled for the desktop.
+7. **Add a standalone Forth environment.** Port a 68000-compatible Forth and
+   provide serial-console input/output. Allow selection of monitor, Forth or
+   EmuTOS at boot; alternatively, start Forth from the monitor as a loadable
+   program before adding a boot selector. Define its load address and memory
+   layout, and verify interactive use and a safe return to the monitor or reset.
 
 ## Engineering work
 
