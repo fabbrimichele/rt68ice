@@ -35,27 +35,44 @@ Suggested order; keep each feature in a separate branch.
 1. **Add MIDI IN.** Build the opto-isolated DIN input interface, connect UART
    receive interrupts to the CPU and implement EmuTOS MIDI receive support.
    Validate reception with standalone loopback and sustained-traffic tests.
-   Add an RX FIFO only if testing demonstrates a need; direct Atari MIDI ACIA
-   compatibility is separate follow-up work. MIDI OUT is complete as recorded
-   above.
+   Coordinate receive/FIFO handling with the UART replacement below; direct
+   Atari MIDI ACIA compatibility is separate follow-up work. MIDI OUT is
+   complete as recorded above.
 2. **Evaluate 68020 mode.** Evaluation on `cpu-68020` now includes the optional
    profiler and RAM-backed cache validity from `main`. CPU smoke tests and the
    cache regression pass. The complete candidate fits at 20,922/24,288 logic
    cells and passes system timing at 26.97 MHz against 25 MHz. See
-   [configuration, simulations and resource results](cpu-68020.md).
-   Complete hardware compatibility/performance tests before
-   adopting it; keep the validated 68000 configuration and headroom for SDRAM
-   video. The external data bus remains 16 bits.
-3. **Test FreeMiNT.** Start with a minimal 68000-compatible setup using the
+   [configuration, simulations and hardware results](cpu-68020.md).
+   Hardware checks on 2026-12-06 confirm EmuTOS M68020 boot, six clean YAART
+   passes, SD text-file writes/program and MIDI reads, MIDI playback and reset.
+   All CoreMark runs validate; the matched GCC 4.6.4 68020-targeted build is
+   about 18% faster than the 68000-targeted build on the same 68020 core.
+   Broader compatibility and repeated performance checks remain useful; keep
+   the 68000 fallback and headroom for SDRAM video. The CPU type currently
+   requires a Scala selection and rebuild; a build-time selector remains a
+   possible follow-up. The external data bus remains 16 bits.
+3. **Replace T16450 UART with [GHswitt/uart16750](https://github.com/GHswitt/uart16750).**
+   Adapt the 68000 bus wrapper while preserving existing register addresses,
+   upper-byte accesses and console/MIDI baud rates. Target three UART
+   instances and update firmware/EmuTOS FIFO initialization and receive-IRQ
+   handling, including draining buffered bytes and handling receive timeouts.
+   Provide an ECP5-compatible FIFO implementation with the required immediate
+   head-word output. Measure one and three instances with the current toolchain,
+   then check the complete 68020 design's resources and routed timing. Decide
+   between distributed RAM and block RAM using those measurements; only two
+   block RAMs are currently free, while moving the existing framebuffer to
+   SDRAM could release its 38 blocks. Do not assume the combined UART/video
+   changes fit before synthesis and routing.
+4. **Test FreeMiNT.** Start with a minimal 68000-compatible setup using the
    existing EmuTOS services, without Atari-specific hardware drivers. Verify
    machine detection, timer scheduling, keyboard, storage and memory handling.
    This can be attempted before 68020 mode; MMU memory protection is unavailable.
-4. **Add chunky video and port Doom.** Add a 320x240, 8-bit indexed-colour
+5. **Add chunky video and port Doom.** Add a 320x240, 8-bit indexed-colour
    mode using the existing FPGA framebuffer. Start with a silent doomgeneric
    EmuTOS port, WAD loading, keyboard input, palette updates and a 320x200 game
    image. Measure a repeatable timedemo before choosing optimizations; neither
    a particular frame rate nor 68020 speedup is established yet.
-5. **Optionally move VRAM to SDRAM.** Add SDRAM arbitration, scanout buffering,
+6. **Optionally move VRAM to SDRAM.** Add SDRAM arbitration, scanout buffering,
    clock-domain handling and a policy ensuring video sees completed CPU writes.
    Validate one fixed mode before adding programmable framebuffer addresses
    and switching buffers at vertical blank. Preserve the FPGA framebuffer as

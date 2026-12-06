@@ -1,6 +1,6 @@
 # RT68ICE validation results
 
-Recorded: 2026-11-05. Latest update: RAM-backed cache validity, 2026-12-06.
+Recorded: 2026-11-05. Latest update: 68020 hardware evaluation, 2026-12-06.
 
 These results summarize tests run on the board by the user and reported during
 the EmuTOS porting session. They provide an initial CPU, memory and storage
@@ -1171,3 +1171,51 @@ invalidation, and existing hit/miss latency and posted-write checks. These
 checks and clean board runs do not establish complete external SDRAM or
 clock-domain-crossing timing sign-off. Reset, power-cycle/flash-boot and
 file-I/O checks have not been newly reported for this version.
+
+
+## 68020 hardware evaluation (2026-12-06)
+
+The `cpu-68020` branch selects TG68K 68020 mode at the unchanged 25 MHz system
+clock and 50 MHz SDRAM clock, with the external bus still 16 bits. CPU smoke
+tests and the RAM-backed-validity cache regression pass. The complete build
+uses 20,922/24,288 logic cells, 5,652 flip-flops, 54/56 block RAMs and 11/28 DSP
+multipliers, leaving about 14% logic headroom. All final reported clock targets
+pass; system-clock maximum is 26.97 MHz against 25 MHz.
+
+The user confirmed EmuTOS version 20261129 boots with M68020 detection,
+32,256 KiB ST-RAM and drive C. YAARTTT 0.2.3 completed six clean ST-RAM passes
+from `$00026AE8` to `$01F80000`, with pass seven continuing through pattern
+`0101`. Reading programs/MIDI files and writing a simple text file on SD worked;
+MIDI playback and reset also worked. Warm/cold reset and flash power-cycle
+paths were not separately enumerated. These are smoke tests, not exhaustive
+file-integrity or peripheral coverage. No EmuTOS source/image change was needed.
+
+| Binary/toolchain | FPGA CPU | Ticks | Iterations/sec | Validation |
+| --- | --- | ---: | ---: | --- |
+| Existing GCC 8.2.1, 68000 target | 68000 | 2,638 | 15.163002 | Passed |
+| Existing GCC 8.2.1, 68000 target | 68020 | 2,653 | 15.077271 | Passed |
+| CM000, GCC 4.6.4, 68000 target | 68000 baseline | 2,968 | 13.477089 | Passed |
+| CM000, GCC 4.6.4, 68000 target | 68020 | 2,950 | 13.559322 | Passed |
+| CM020, GCC 4.6.4, 68020 target | 68020 | 2,499 | 16.006403 | Passed |
+
+All rows use 200 iterations, code/data in RAM and matching CRCs: seed `e9f5`,
+list `e714`, matrix `1fd7`, state `8e3a`, final `382f`. FPGA CPU assignments
+follow session context, not a CPU identifier printed by CoreMark. Each row
+is a single supplied run. The matching GCC 4.6.4 binaries use libcmini,
+software floating point, shared software-arithmetic helpers and `-O2
+-mcpu=<68000|68020> -msoft-float -fomit-frame-pointer -DPERFORMANCE_RUN=1`.
+Their source-kernel checksum checks pass and inspected binaries contain no
+FPU instructions. These measurements precede the later console-line-ending fix.
+
+The matching-toolchain measurements show +0.61% from CPU mode alone for CM000,
++18.05% from compiling for 68020 on that core, and +18.77% for the combined
+change versus the CM000 68000 baseline. Small CPU-mode differences are
+inconclusive single-run observations. Comparisons across the GCC 8.2.1 and
+GCC 4.6.4/runtime builds do not isolate CPU performance. Hardware/executable
+hashes were not supplied, and these checks do not establish full 68020
+conformance or complete SDRAM/CDC timing sign-off.
+
+See the [CPU evaluation report](cpu-68020.md#hardware-validation--2026-12-06)
+for supported-feature tests, core limitations, fallback instructions and
+remaining coverage. The older cache-progression table remains a 68000-core
+history; these CPU/compiler comparisons are separate.
