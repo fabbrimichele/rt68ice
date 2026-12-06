@@ -60,10 +60,10 @@ $(VERILOG_SOURCES) $(MERGED_VHDL): $(SPINAL_SOURCES) rom apps
 $(TARGET).json: $(VERILOG_SOURCES) $(MERGED_VHDL) Makefile
 	#yosys -p "synth_ecp5 -json $@" $(VERILOG_SOURCES)
 	yosys -m ghdl -p "ghdl -C --std=08 -C -fsynopsys -C --latches $(MERGED_VHDL) -e TG68KdotC_Kernel; \
-		ghdl -C --std=08 -C -fsynopsys -C --latches $(MERGED_VHDL) -e T16450; \
 		ghdl -C --std=08 -C -fsynopsys -C --latches $(MERGED_VHDL) -e spi_master; \
 		ghdl -C --std=08 -C -fsynopsys -C --latches $(MERGED_VHDL) -e ym2149_audio; \
 		ghdl -C --std=08 -C -fsynopsys -C --latches $(MERGED_VHDL) -e i2c_controller; \
+		ghdl -C --std=08 -C -fsynopsys -C --latches $(MERGED_VHDL) -e uart_16750; \
 		read_verilog $(VERILOG_SOURCES) $(MERGED_VERILOG); \
 		synth_ecp5 -abc2 -top $(TOP) -json $@"
 

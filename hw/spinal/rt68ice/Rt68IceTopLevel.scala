@@ -115,12 +115,12 @@ case class Rt68IceTopLevel(romFile: String, enableCacheStats: Boolean = false) e
     bus.io.dipSwitchesBus <> dipSwitchesDevice.io.bus
 
     // UART Device
-    val uartDevice = T16450Device()
+    val uartDevice = Uart16750Device()
     uartDevice.io.uart <> io.uart
     bus.io.uartBus <> uartDevice.io.bus
 
     // MIDI UART Device
-    val midiDevice = T16450Device()
+    val midiDevice = Uart16750Device()
     midiDevice.io.uart <> io.midi
     bus.io.midiBus <> midiDevice.io.bus
 
