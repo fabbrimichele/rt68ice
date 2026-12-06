@@ -6,6 +6,7 @@ module M68KUpperAddressTb;
   always #20 clk = !clk; // 25 MHz; all inputs settle before the sampling edge.
   reg reset = 1;
   reg clock_enable = 1;
+  reg [2:0] ipl = 3'b111;
   wire [31:0] address;
   wire [15:0] data_out;
   reg [15:0] data_in;
@@ -16,11 +17,13 @@ module M68KUpperAddressTb;
     .clk(clk), .reset(reset),
     .io_bus_address(address), .io_bus_dataOut(data_out), .io_bus_dataIn(data_in),
     .io_bus_wr(wr), .io_bus_uds(uds), .io_bus_lds(lds),
-    .io_ipl(3'b111), .io_busErr(1'b0), .io_clockEn(clock_enable),
+    .io_ipl(ipl), .io_busErr(1'b0), .io_clockEn(clock_enable),
     .io_busState(bus_state)
   );
 
+  reg [1023:0] program_file;
   reg [15:0] rom [0:2047];
+  reg [15:0] stack [0:2047];
   reg [15:0] low_data [0:7];
   reg [15:0] high_data [0:7];
   reg [15:0] higher_data [0:7];
@@ -55,6 +58,8 @@ module M68KUpperAddressTb;
     begin
       if (a < 32'h00001000)
         read_word = rom[a >> 1];
+      else if (a >= 32'h00007000 && a < 32'h00008000)
+        read_word = stack[(a - 32'h00007000) >> 1];
       else if (a >= 32'h01000100 && a < 32'h01001000)
         read_word = rom[(a - 32'h01000000) >> 1];
       else if (a >= 32'h02000100 && a < 32'h02001000)
@@ -92,7 +97,9 @@ module M68KUpperAddressTb;
     input [31:0] a;
     input [15:0] value;
     begin
-      if (a >= 32'h00010000 && a < 32'h00010010)
+      if (a >= 32'h00007000 && a < 32'h00008000)
+        stack[(a - 32'h00007000) >> 1] = value;
+      else if (a >= 32'h00010000 && a < 32'h00010010)
         low_data[(a - 32'h00010000) >> 1] = value;
       else if (a >= 32'h02010000 && a < 32'h02010010)
         higher_data[(a - 32'h02010000) >> 1] = value;
@@ -123,6 +130,10 @@ module M68KUpperAddressTb;
           saw_higher_fetch = 1;
         if (address >= 32'h02010000 && address < 32'h02010010)
           saw_higher_read = 1;
+      end else if (word_address == 32'h0000f102) begin
+        ipl = 3'b010;
+      end else if (word_address == 32'h0000f104) begin
+        ipl = 3'b111;
       end else if (word_address == 32'h0000f100) begin
         if (data_out == 16'hdead)
           $fatal(1, "CPU test program reported failure (memory aliases or returned wrong data)");
@@ -143,7 +154,7 @@ module M68KUpperAddressTb;
             higher_data[0] != 16'hc9ea || higher_data[2] != 16'ha1b2 ||
             higher_data[3] != 16'hc3d4 || boundary32_high != 16'hfedc)
           $fatal(1, "Independent memory scoreboard mismatch");
-        $display("PASS: 68000 mode address bits 24/25, byte lanes, longwords, 16/32 MiB crossings, high instruction fetches (wait_cycles=%0d)", wait_cycles);
+        $display("PASS: CPU address bits 24/25, byte lanes, longwords, 16/32 MiB crossings, high instruction fetches (wait_cycles=%0d)", wait_cycles);
         $finish;
       end else begin
         merged = read_word(word_address);
@@ -181,7 +192,9 @@ module M68KUpperAddressTb;
       higher_data[i] = 0;
       top_data[i] = 0;
     end
-    $readmemh("simWorkspace/M68KUpperAddress/program.hex", rom);
+    if (!$value$plusargs("program=%s", program_file))
+      program_file = "simWorkspace/M68KUpperAddress/program.hex";
+    $readmemh(program_file, rom);
     repeat (16) @(negedge clk);
     reset = 0;
     repeat (100000) @(negedge clk);

@@ -38,10 +38,14 @@ Suggested order; keep each feature in a separate branch.
    Add an RX FIFO only if testing demonstrates a need; direct Atari MIDI ACIA
    compatibility is separate follow-up work. MIDI OUT is complete as recorded
    above.
-2. **Evaluate 68020 mode.** Verify TG68K's supported instructions and exception
-   behavior, compare synthesis resources with 68000 mode, then check routed
-   timing and run compatibility/performance tests. Keep the validated 68000
-   configuration available; the external data bus remains 16 bits.
+2. **Evaluate 68020 mode.** Evaluation on `cpu-68020` now includes the optional
+   profiler and RAM-backed cache validity from `main`. CPU smoke tests and the
+   cache regression pass. The complete candidate fits at 20,922/24,288 logic
+   cells and passes system timing at 26.97 MHz against 25 MHz. See
+   [configuration, simulations and resource results](cpu-68020.md).
+   Complete hardware compatibility/performance tests before
+   adopting it; keep the validated 68000 configuration and headroom for SDRAM
+   video. The external data bus remains 16 bits.
 3. **Test FreeMiNT.** Start with a minimal 68000-compatible setup using the
    existing EmuTOS services, without Atari-specific hardware drivers. Verify
    machine detection, timer scheduling, keyboard, storage and memory handling.

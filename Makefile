@@ -57,7 +57,7 @@ $(VERILOG_SOURCES) $(MERGED_VHDL): $(SPINAL_SOURCES) rom apps
 	sbt "runMain $(SCALA_PACKAGE).$(TOP)Verilog --cache-stats=$(CACHE_STATS)"
 
 # 2. Synthesis
-$(TARGET).json: $(VERILOG_SOURCES) $(MERGED_VHDL)
+$(TARGET).json: $(VERILOG_SOURCES) $(MERGED_VHDL) Makefile
 	#yosys -p "synth_ecp5 -json $@" $(VERILOG_SOURCES)
 	yosys -m ghdl -p "ghdl -C --std=08 -C -fsynopsys -C --latches $(MERGED_VHDL) -e TG68KdotC_Kernel; \
 		ghdl -C --std=08 -C -fsynopsys -C --latches $(MERGED_VHDL) -e T16450; \
@@ -65,7 +65,7 @@ $(TARGET).json: $(VERILOG_SOURCES) $(MERGED_VHDL)
 		ghdl -C --std=08 -C -fsynopsys -C --latches $(MERGED_VHDL) -e ym2149_audio; \
 		ghdl -C --std=08 -C -fsynopsys -C --latches $(MERGED_VHDL) -e i2c_controller; \
 		read_verilog $(VERILOG_SOURCES) $(MERGED_VERILOG); \
-		synth_ecp5 -top $(TOP) -json $@"
+		synth_ecp5 -abc2 -top $(TOP) -json $@"
 
 # 3. Place & Route (Using the LPF file!)
 $(TARGET).config: $(TARGET).json
