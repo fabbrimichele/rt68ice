@@ -1,6 +1,17 @@
 # rt68ice
 RT68 IceSugar Pro version
 
+## CPU configuration
+
+The `cpu-68020` evaluation uses TG68K in 68020 mode at 25 MHz, with the same
+16-bit external bus and no FPU or MMU. Reported board checks confirm EmuTOS
+M68020 boot, six clean YAART passes, SD text-file writes and program/MIDI reads,
+MIDI playback and reset. The matched GCC 4.6.4 CoreMark pair validates and shows
+about 18% higher throughput when compiled for 68020 on the same core; existing
+68000 code does not show a substantial CPU-mode speedup. See the
+[CPU configuration, limitations and hardware results](doc/cpu-68020.md).
+The 68000 fallback remains selectable in Scala; rebuild before changing cores.
+
 ## SDRAM cache
 
 The design includes an 8 KiB unified direct-mapped cache with 1,024 four-word

@@ -44,7 +44,7 @@ case class Rt68IceTopLevel(romFile: String, enableCacheStats: Boolean = false) e
     val bus = new BusController
 
     // CPU
-    val cpu = new M68K
+    val cpu = M68K(cpuType = M68KType.M68020)
     cpu.io.ipl := bus.io.ipl
     cpu.io.clockEn := bus.io.clockEn
     cpu.io.busErr := bus.io.busErr

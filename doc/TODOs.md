@@ -42,10 +42,15 @@ Suggested order; keep each feature in a separate branch.
    profiler and RAM-backed cache validity from `main`. CPU smoke tests and the
    cache regression pass. The complete candidate fits at 20,922/24,288 logic
    cells and passes system timing at 26.97 MHz against 25 MHz. See
-   [configuration, simulations and resource results](https://github.com/fabbrimichele/rt68ice/blob/cpu-68020/doc/cpu-68020.md).
-   Complete hardware compatibility/performance tests before
-   adopting it; keep the validated 68000 configuration and headroom for SDRAM
-   video. The external data bus remains 16 bits.
+   [configuration, simulations and hardware results](cpu-68020.md).
+   Hardware checks on 2026-12-06 confirm EmuTOS M68020 boot, six clean YAART
+   passes, SD text-file writes/program and MIDI reads, MIDI playback and reset.
+   All CoreMark runs validate; the matched GCC 4.6.4 68020-targeted build is
+   about 18% faster than the 68000-targeted build on the same 68020 core.
+   Broader compatibility and repeated performance checks remain useful; keep
+   the 68000 fallback and headroom for SDRAM video. The CPU type currently
+   requires a Scala selection and rebuild; a build-time selector remains a
+   possible follow-up. The external data bus remains 16 bits.
 3. **Replace T16450 UART with [GHswitt/uart16750](https://github.com/GHswitt/uart16750).**
    Adapt the 68000 bus wrapper while preserving existing register addresses,
    upper-byte accesses and console/MIDI baud rates. Target three UART
