@@ -58,10 +58,16 @@ Suggested order; keep each feature in a separate branch.
    existing EmuTOS image worked on hardware. The two-UART 68020 build uses
    21,606/24,288 logic cells, 5,913 flip-flops and 54/56 block RAMs; system
    timing passes at 28.27 MHz against 25 MHz. See [serial validation](serial.md#uart16750-integration-2026-12-06).
-   Enable and validate the 16/64-byte FIFOs in monitor/EmuTOS software, including
+   Monitor-only 64-byte FIFOs and 312,500-baud uploads are implemented on
+   `monitor-uart-fifo`, with simulation/host checks passing. On 2026-12-06,
+   the user confirmed operation after restoring the uploader's original
+   send-delay-run flow; the 234,980-byte EmuTOS upload passed the monitor CRC.
+   Handoff disables FIFOs for existing EmuTOS, which inherits
+   the faster console baud. See [fast monitor](serial.md#faster-monitor-and-64-byte-fifos).
+   Enable and validate FIFO-aware EmuTOS/MIDI software, including
    transmit batching, receive-IRQ draining, receive timeouts and sustained
-   traffic/overflow checks. Evaluate faster console uploads with transfer
-   integrity checks and matching host-tool support. Defer the third UART to
+   traffic/overflow checks. Repeat larger uploads and measure end-to-end
+   transfer throughput. Defer the third UART to
    preserve resources for SDRAM video; the MIDI UART can serve MIDI IN and OUT.
 4. **Test FreeMiNT.** Start with a minimal 68000-compatible setup using the
    existing EmuTOS services, without Atari-specific hardware drivers. Verify

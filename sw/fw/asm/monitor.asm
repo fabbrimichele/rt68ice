@@ -3,6 +3,10 @@
 ; ------------------------------
     section .text, code
 
+; Monitor-only console setup; serial demo firmware retains its own defaults.
+UART_CONSOLE_DIVISOR equ 5       ; 25 MHz / 16 / 5 = 312500 baud
+UART_CONSOLE_FCR equ $27         ; Enable/reset both FIFOs, 64-byte mode
+
 IMAGE_MAGIC equ     $52543638   ; ASCII "RT68"
 FLASH_IMAGE_OFFSET equ $00100000
 FLASH_IMAGE_MAX equ $02000000-FLASH_IMAGE_OFFSET-16
@@ -351,6 +355,7 @@ loa_cmd_crc_check:
     bsr     put_str
     bra     new_cmd
 .boot:
+    bsr     uart_handoff
     jmp     (a4)
 
 loa_cmd_bad_magic:
@@ -428,7 +433,18 @@ flash_wait_ready:
     move.l  (sp)+,d2
     rts
 
+; Existing applications/EmuTOS inherit the faster baud but expect FIFO-off
+; interrupt IDs. Drain the last printed byte before changing UART mode.
+uart_handoff:
+.wait_tx:
+    btst    #6,UART_LSR         ; TEMT: FIFO and shift register both empty
+    beq     .wait_tx
+    move.b  #0,UART_IER
+    move.b  #0,UART_FCR         ; Disable both FIFOs; baud is unchanged
+    rts
+
 run_cmd:
+    bsr     uart_handoff
     ; JUMP to the specified address
     jmp     (a1)
 
@@ -716,11 +732,13 @@ int_bs_handler:
     bsr     print_regs
     move.l  #_stack_top,sp
     bsr     clear_registers
+    jsr     uart_init           ; Restore monitor baud/FIFOs after applications
     jmp     mon_entry
 
 trap_14_handler:
     move.l  #_stack_top,sp
     bsr     clear_registers
+    jsr     uart_init           ; Restore monitor baud/FIFOs after applications
     jmp     mon_entry
 
 clear_registers:

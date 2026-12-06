@@ -1,8 +1,13 @@
 # MIDI OUT bring-up
 
-The independent MIDI UART is a second T16450 at `$021C4000-$021C7FFF`.
-The console remains on its existing UART at 57600 baud. MIDI uses 31,250 baud,
+The independent MIDI UART uses `Uart16750Device` and the GHswitt UART16750
+core at `$021C4000-$021C7FFF`, replacing the original T16450 instance.
+The monitor console uses its independent UART at 312500 baud. MIDI uses 31,250 baud,
 8N1, with divisor 50 at the 25 MHz system clock (DLL=$32, DLM=$00).
+The [local baud-generator fix](../hw/vhdl/uart16750/README.md#local-baud-divisor-compatibility-fix)
+preserves that divisor. The MIDI test and current EmuTOS MIDI driver leave
+MIDI FIFOs disabled and use THRE polling. The monitor console's 64-byte FIFO
+and faster baud are independent of MIDI; see [serial configuration](serial.md#faster-monitor-and-64-byte-fifos).
 
 ## Hardware
 
@@ -32,12 +37,13 @@ Build and upload from the RT68ICE repository:
 
 ```sh
 make target/app/midi_out_test.bin
-python3 tools/serial_load.py --port /dev/ttyACM0 --baud 57600 target/app/midi_out_test.bin
+python3 tools/serial_load.py --port /dev/ttyACM0 --baud 312500 target/app/midi_out_test.bin
 ```
 
-Enter the monitor first and close the serial terminal before uploading.
-The script loads at `$00010000` and starts the test. Reopen the terminal
-at 57600 baud to use the menu. Alternatively, `make serial-load BIN=midi_out_test.bin`
+Enter the monitor first. Picocom may remain open at the same baud rate to
+display replies; do not type during the upload.
+The script loads at `$00010000` and starts the test. Use the terminal
+at 312500 baud for the menu. Alternatively, `make serial-load BIN=midi_out_test.bin`
 builds the apps and uploads/runs this one. If loaded without auto-run, enter
 `run 00010000` at the monitor prompt.
 
@@ -95,7 +101,8 @@ bitstream may instead trigger the monitor's bus-error handler.
 ## Verification status
 
 - The assembly builds into a CRC-protected RT68 image at `$00010000`.
-- A temporary co-simulation ran the assembled program on the TG68K 68000 core
+- Historical validation with the original UART: a temporary co-simulation
+  ran the assembled program on the TG68K 68000 core
   with the real T16450 VHDL synthesized to Verilog. All 497 bytes matched the
   expected stream for tone/scale/percussion tests, manual panic and exit.
   The wire decoder checked start/data/stop framing with 32-microsecond bit
@@ -112,4 +119,15 @@ bitstream may instead trigger the monitor's bus-error handler.
   This confirms basic end-to-end MIDI OUT at 31,250 baud, 8N1; individual
   menu cases, General MIDI mode and sustained traffic are not yet recorded
   as hardware-validated.
-- EmuTOS MIDI BIOS integration and MIDI IN remain follow-up work.
+- EmuTOS BIOS MIDI output and XBIOS `Midiws()` are implemented and merged into
+  emutos-ice `master`. The companion C test and SMF-PLAYer playback were
+  confirmed on hardware; SMF-PLAYer build Jun 2 1994 works at 640x480 in two
+  and four colours.
+- On 2026-12-06, MIDI playback worked after replacing the MIDI UART with
+  UART16750. Subsequent replacement of the console UART passed console and
+  EmuTOS upload/boot checks. A separate MIDI replay check after that final
+  two-UART build was not reported. See [UART integration results](serial.md#uart16750-integration-2026-12-06).
+- MIDI FIFO enablement, sustained FIFO traffic and MIDI IN electrical/receive
+  integration remain follow-up work. The monitor's 312,500-baud/FIFO changes
+  passed an initial EmuTOS upload with CRC acceptance and subsequent user
+  confirmation on 2026-12-06; they do not increase MIDI's wire speed.

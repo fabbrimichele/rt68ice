@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+import fcntl
 import os
 import struct
 import sys
@@ -16,7 +17,12 @@ def baud_constant(baud):
 
 def configure_serial(fd, baud):
     attrs = termios.tcgetattr(fd)
-    speed = baud_constant(baud)
+    if baud <= 0:
+        raise ValueError("Baud rate must be positive")
+    custom_baud = not hasattr(termios, f"B{baud}")
+    if custom_baud and not sys.platform.startswith("linux"):
+        raise ValueError("Custom baud rates require Linux termios2 support")
+    speed = termios.B38400 if custom_baud else baud_constant(baud)
 
     attrs[0] = 0
     attrs[1] = 0
@@ -31,6 +37,22 @@ def configure_serial(fd, baud):
     attrs[6][termios.VTIME] = 0
 
     termios.tcsetattr(fd, termios.TCSANOW, attrs)
+    if custom_baud:
+        # Linux asm-generic termios2 ABI (x86/ARM): four flag words,
+        # line discipline, 19 control bytes, then input/output speeds.
+        layout = "=IIIIB19sII"
+        tcgets2, tcsets2 = 0x802C542A, 0x402C542B
+        settings = bytearray(struct.calcsize(layout))
+        fcntl.ioctl(fd, tcgets2, settings)
+        fields = list(struct.unpack(layout, settings))
+        cbaud = termios.CBAUD
+        fields[2] = (fields[2] & ~(cbaud | (cbaud << 16))) | 0x1000  # BOTHER
+        fields[-2:] = [baud, baud]
+        fcntl.ioctl(fd, tcsets2, struct.pack(layout, *fields))
+        fcntl.ioctl(fd, tcgets2, settings)
+        actual = struct.unpack(layout, settings)
+        if actual[-2:] != (baud, baud):
+            raise ValueError(f"Serial driver did not accept {baud} baud")
 
 
 def write_all(fd, data):
@@ -85,7 +107,7 @@ def main():
     )
     parser.add_argument("bin_file", help="Binary file with a monitor load header")
     parser.add_argument("--port", default="/dev/ttyACM0", help="Serial port path")
-    parser.add_argument("--baud", type=int, default=57600, help="Serial baud rate")
+    parser.add_argument("--baud", type=int, default=312500, help="Serial baud rate (monitor default: 312500)")
     parser.add_argument(
         "--prompt-delay",
         type=float,
@@ -130,7 +152,7 @@ def main():
         if load_wait > 1:
             load_wait = 1
 
-        print(f"--- Waiting {load_wait:.2f}s for UART transfer to finish ---")
+        print(f"--- Waiting {load_wait:.2f}s before running ---")
         time.sleep(load_wait)
         time.sleep(args.prompt_delay)
 
@@ -145,4 +167,8 @@ def main():
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except (OSError, ValueError, RuntimeError) as error:
+        print(f"Error: {error}", file=sys.stderr)
+        raise SystemExit(1)
