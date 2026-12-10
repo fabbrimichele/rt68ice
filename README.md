@@ -48,12 +48,16 @@ it does not measure background write duration.
 
 ## MIDI OUT (bring-up)
 
-A second T16450 UART provides MIDI OUT at 31,250 baud through an SN7407N
+An independent UART16750 instance provides MIDI OUT at 31,250 baud through an SN7407N
 interface. The standalone [MT32-pi / General MIDI test](doc/midi.md) provides
 tones, scales, percussion, UART status and panic messages. Serial framing and
-program behavior passed co-simulation. MIDI OUT through the SN7407N interface
+program behavior passed co-simulation with the original T16450 core. MIDI OUT through the SN7407N interface
 to an MT32-pi was confirmed on hardware on 2026-11-29.
-EmuTOS MIDI BIOS support and MIDI IN are not implemented yet.
+EmuTOS BIOS MIDI output and XBIOS `Midiws()` support are implemented and
+hardware-tested, including SMF-PLAYer playback. UART16750 MIDI playback was
+confirmed on 2026-12-06. MIDI FIFO driver support and MIDI IN remain follow-up
+work. See [serial configuration](doc/serial.md) for the independent monitor
+console speed and FIFO settings.
 
 ## RTC
 

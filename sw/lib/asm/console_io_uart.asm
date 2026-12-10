@@ -81,19 +81,29 @@ poll_chr:
 
 ; =============================================================================
 ; Routine:    uart_init
-; Purpose:    Initializes the T16450/16550 UART hardware layout.
-;             Configures 57600 baud rate (at 25MHz), 8N1 frame, and disables
-;             peripheral interrupts.
+; Purpose:    Initializes the console UART, 8N1, with interrupts disabled.
+;             Defaults to 57600 baud (divisor 27), FIFOs disabled. The monitor
+;             overrides the divisor to 10 (156250 baud) and FCR to $27 (64-byte
+;             RX/TX FIFOs). Polling reads consume queued bytes in order;
+;             put_chr conservatively waits for TX FIFO empty before each byte.
 ; Input:      None.
 ; Output:     None.
 ; Clobbers:   None (safe to call at early initialization boot phases).
 ; Note:       Temporarily manipulates the DLAB bit (Line Control Register, bit 7)
 ;             to write baud generator latches sharing physical register spaces.
 ; =============================================================================
+    ifnd UART_CONSOLE_DIVISOR
+UART_CONSOLE_DIVISOR equ 27
+    endif
+    ifnd UART_CONSOLE_FCR
+UART_CONSOLE_FCR equ 0
+    endif
+
 uart_init:
 	move.b  #$80,UART_LCR	; select DLAB = 1, to access the Divisor Latches of the Baud Generator
 	move.b  #$00,UART_IER	; set divisor MSB to 0
-	move.b  #27,UART_RBR    ; set divisor LSB to 27 (DLL): 25.000MHz/16/27 = 57870 (error = +0.47%)
+	move.b  #UART_CONSOLE_DIVISOR,UART_RBR ; DLL (current divisors fit in a byte)
+    move.b  #UART_CONSOLE_FCR,UART_FCR ; Set 64-byte mode while DLAB is still 1
 	move.b  #$03,UART_LCR	; set options to 8N1
 	move.b  #$00,UART_IER	; disable interrupt
 	rts

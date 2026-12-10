@@ -21,7 +21,9 @@ case class Uart16750Device() extends Component {
   // Default Settings
   uart.io.BAUDCE := True
   uart.io.RCLK := !uart.io.BAUDOUTN
-  uart.io.CS := io.bus.sel
+  // SEL is address-only; qualify the upper-byte lane so idle addresses
+  // and lower-byte accesses cannot acknowledge reads or pop the RX FIFO.
+  uart.io.CS := io.bus.sel && io.bus.uds
   uart.io.RD := !io.bus.wr
   uart.io.WR := io.bus.wr
   uart.io.A := io.bus.address(3 downto 1)

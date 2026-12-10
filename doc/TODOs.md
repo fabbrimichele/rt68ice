@@ -51,18 +51,20 @@ Suggested order; keep each feature in a separate branch.
    the 68000 fallback and headroom for SDRAM video. The CPU type currently
    requires a Scala selection and rebuild; a build-time selector remains a
    possible follow-up. The external data bus remains 16 bits.
-3. **Finish UART16750 FIFO and receive support.** Console and MIDI now use
-   [GHswitt/uart16750](https://github.com/GHswitt/uart16750), with the original
-   register addresses, upper-byte accesses and baud rates preserved. On
-   2026-12-06, MIDI playback, console operation and serial upload/boot of the
-   existing EmuTOS image worked on hardware. The two-UART 68020 build uses
-   21,606/24,288 logic cells, 5,913 flip-flops and 54/56 block RAMs; system
-   timing passes at 28.27 MHz against 25 MHz. See [serial validation](serial.md#uart16750-integration-2026-12-06).
-   Enable and validate the 16/64-byte FIFOs in monitor/EmuTOS software, including
-   transmit batching, receive-IRQ draining, receive timeouts and sustained
-   traffic/overflow checks. Evaluate faster console uploads with transfer
-   integrity checks and matching host-tool support. Defer the third UART to
+3. **Finish UART16750 follow-up validation and MIDI FIFO support.** Console
+   and MIDI core replacement, monitor 64-byte FIFOs, stable bus direction and
+   upper-byte access qualification are implemented. The monitor/host default
+   is 156,250 baud (divisor 10). On 2026-12-10, four consecutive monitor uploads
+   passed, and the EmuTOS `console-uart-fifo` driver completed two 256 KiB XYZ
+   transfers with matching SHA-256 and completion on both ends. See
+   [serial setup and validation](serial.md#validation).
+   Keep longer stress, overflow/error injection, mixed-peripheral, warm-reset
+   and flash-boot checks as follow-ups. MIDI FIFO-aware software and MIDI IN
+   receive/IRQ integration remain to be implemented. Defer the third UART to
    preserve resources for SDRAM video; the MIDI UART can serve MIDI IN and OUT.
+   SRAM FPGA programming and serial-loaded EmuTOS do not survive power-off:
+   reload both tested versions before repeating tests after checking the SD
+   card on the PC. A later startup failure was resolved this way.
 4. **Test FreeMiNT.** Start with a minimal 68000-compatible setup using the
    existing EmuTOS services, without Atari-specific hardware drivers. Verify
    machine detection, timer scheduling, keyboard, storage and memory handling.

@@ -33,5 +33,7 @@ compatibility or hardware validation of the integration.
 `slib_fifo_cyclone2.vhd` targets Altera Cyclone II and defines the same
 `slib_fifo` entity; do not include both implementations in the ECP5 build.
 The two-UART ECP5 build uses 54 block RAMs (unchanged) and 88 TRELLIS_RAMW
-resources, versus 48 TRELLIS_RAMW before replacement. FIFO operation after
-software enables it still needs validation. See [serial validation](../../../doc/serial.md#uart16750-integration-2026-12-06).
+resources, versus 48 TRELLIS_RAMW before replacement. The EmuTOS console FIFO driver subsequently passed console operation and two
+256 KiB XYZ transfers with completion and matching hashes at 156,250 baud.
+See [serial validation](../../../doc/serial.md#validation) for the final
+configuration, historical resource figures and remaining stress checks.

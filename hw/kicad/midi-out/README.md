@@ -57,14 +57,16 @@ The 7407 symbol shows all six channels and the exact TI DIP-14 pin numbering.
 ## UART configuration
 
 Use 31,250 baud, 8N1, idle high. At the existing 25 MHz UART clock, the
-T16450 divider is exactly 50: DLL = 0x32, DLM = 0x00. No PLL change is needed.
+UART16750 divider, with the local compatibility fix, is exactly 50: DLL = 0x32, DLM = 0x00. No PLL change is needed.
 One bit takes 32 microseconds; an 8N1 frame takes 320 microseconds.
-The MIDI UART instance and bus mapping are implemented on the `midi-out`
-branch. Current constraints assign TX to K4 and RX to H3 (pulled up while
+The MIDI UART instance and bus mapping are implemented in `main`; the
+current instance uses UART16750 in place of the original T16450. Current constraints assign TX to K4 and RX to H3 (pulled up while
 unused). The interface header's TX signal should be wired to K4; no complete
 expansion-header row is assumed to match this drawing. See the
 [standalone MT32-pi / GM test](../../../doc/midi.md) for upload instructions.
-EmuTOS MIDI BIOS support and MIDI IN remain follow-up work.
+EmuTOS BIOS MIDI output and XBIOS `Midiws()` support are implemented and
+hardware-tested. MIDI FIFO driver support and MIDI IN remain follow-up work.
+The buffer replacement does not change this output circuit or MIDI baud rate.
 
 ## Output fault-current checks
 

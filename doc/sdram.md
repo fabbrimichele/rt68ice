@@ -79,7 +79,7 @@ it overwrites the EmuTOS image area.
 
 ```sh
 make target/app/sdram_test.bin
-python3 tools/serial_load.py --port /dev/ttyACM0 --baud 57600 target/app/sdram_test.bin
+python3 tools/serial_load.py --port /dev/ttyACM0 --baud 156250 target/app/sdram_test.bin
 ```
 
 Run option **2** and then **6** first, followed by **1**, **3** and **5**.
