@@ -106,6 +106,23 @@ object BusControllerSim extends App {
       "Console access also selected the MIDI UART")
     assert(dut.io.cpuBus.dataIn.toInt == 0x5A00, "Console read returned MIDI data")
 
+    // UART direction must stay write for the full access. A gated pulse
+    // turns its low phases into false reads in the UART16750 wrapper.
+    for ((address, port) <- Seq(
+      (0x02104000L, dut.io.uartBus), (0x021C4000L, dut.io.midiBus))) {
+      dut.io.cpuBus.wr #= true
+      driveTransfer(address, busState = 3, uds = true, lds = false)
+      for (_ <- 0 until 4) {
+        sleep(1)
+        assert(port.wr.toBoolean, "UART write direction pulsed during a write access")
+        dut.clockDomain.waitSampling()
+      }
+      dut.io.cpuBus.wr #= false
+      driveTransfer(address, busState = 2, uds = true, lds = false)
+      assert(!port.wr.toBoolean, "UART read retained write direction")
+      driveTransfer(address, busState = 1, uds = false, lds = false)
+    }
+
     driveTransfer(0xfffffff2L, busState = 2, uds = true, lds = true)
     assert(!dut.io.busErr.toBoolean, "An interrupt-acknowledge cycle raised BERR")
 
@@ -131,6 +148,6 @@ object BusControllerSim extends App {
     dut.io.uartBus.irq #= true
     sleep(1)
     assert(dut.io.ipl.toInt == 4, "UART did not request interrupt level 3")
-    println("Bus controller checks passed: READY, BERR, console/MIDI isolation and interrupt priorities")
+    println("Bus controller checks passed: READY, BERR, console/MIDI isolation, stable UART direction and interrupt priorities")
   }
 }

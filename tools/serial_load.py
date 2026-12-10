@@ -22,7 +22,6 @@ def configure_serial(fd, baud):
     custom_baud = not hasattr(termios, f"B{baud}")
     if custom_baud and not sys.platform.startswith("linux"):
         raise ValueError("Custom baud rates require Linux termios2 support")
-    speed = termios.B38400 if custom_baud else baud_constant(baud)
 
     attrs[0] = 0
     attrs[1] = 0
@@ -31,12 +30,9 @@ def configure_serial(fd, baud):
         attrs[2] &= ~termios.CRTSCTS
     attrs[2] |= termios.CS8 | termios.CREAD | termios.CLOCAL
     attrs[3] = 0
-    attrs[4] = speed
-    attrs[5] = speed
     attrs[6][termios.VMIN] = 0
     attrs[6][termios.VTIME] = 0
 
-    termios.tcsetattr(fd, termios.TCSANOW, attrs)
     if custom_baud:
         # Linux asm-generic termios2 ABI (x86/ARM): four flag words,
         # line discipline, 19 control bytes, then input/output speeds.
@@ -46,13 +42,28 @@ def configure_serial(fd, baud):
         fcntl.ioctl(fd, tcgets2, settings)
         fields = list(struct.unpack(layout, settings))
         cbaud = termios.CBAUD
-        fields[2] = (fields[2] & ~(cbaud | (cbaud << 16))) | 0x1000  # BOTHER
+        # Apply raw mode and custom speed together. Do not first switch the
+        # USB bridge to an unrelated standard baud before sending LOAD.
+        fields[0] = attrs[0]
+        fields[1] = attrs[1]
+        fields[2] = (attrs[2] & ~(cbaud | (cbaud << 16))) | 0x1000  # BOTHER
+        fields[3] = attrs[3]
+        control = bytearray(fields[5])
+        control[termios.VMIN] = 0
+        control[termios.VTIME] = 0
+        fields[5] = bytes(control)
         fields[-2:] = [baud, baud]
         fcntl.ioctl(fd, tcsets2, struct.pack(layout, *fields))
         fcntl.ioctl(fd, tcgets2, settings)
         actual = struct.unpack(layout, settings)
         if actual[-2:] != (baud, baud):
             raise ValueError(f"Serial driver did not accept {baud} baud")
+    else:
+        attrs[4] = attrs[5] = baud_constant(baud)
+        termios.tcsetattr(fd, termios.TCSANOW, attrs)
+
+    # Let the bridge apply its line coding before the first command byte.
+    time.sleep(0.1)
 
 
 def write_all(fd, data):
@@ -107,7 +118,7 @@ def main():
     )
     parser.add_argument("bin_file", help="Binary file with a monitor load header")
     parser.add_argument("--port", default="/dev/ttyACM0", help="Serial port path")
-    parser.add_argument("--baud", type=int, default=312500, help="Serial baud rate (monitor default: 312500)")
+    parser.add_argument("--baud", type=int, default=156250, help="Serial baud rate (monitor default: 156250)")
     parser.add_argument(
         "--prompt-delay",
         type=float,

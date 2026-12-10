@@ -230,9 +230,9 @@ case class BusController() extends Component {
   // ----------------------
   // Separate standard peripherals from the smart SDRAM controller
   val buses = List(
-    io.romBus, io.ramBus, io.ledBus, io.uartBus, io.videoBus,
+    io.romBus, io.ramBus, io.ledBus, io.videoBus,
     io.counterBus, io.ledsBus, io.dipSwitchesBus, io.usbBus,
-    io.timerBus, io.spiBus, io.cacheStatsBus, io.i2cBus, io.midiBus,
+    io.timerBus, io.spiBus, io.cacheStatsBus, io.i2cBus,
   )
 
   for (bus <- buses) {
@@ -243,10 +243,11 @@ case class BusController() extends Component {
     bus.wr := gatedWrite
   }
 
-  // SDRAM and PSG manage their own extended waits and need the original
-  // write direction throughout the access, rather than a one-cycle pulse.
-  val selfTimedBuses = List(io.sdRamBus, io.psgBus)
-  for (bus <- selfTimedBuses) {
+  // SDRAM/PSG manage extended waits. UART16750 detects transfer-ending
+  // edges, so it also needs stable write direction throughout the access:
+  // pulsing WR while CS remains asserted creates unintended RD edges.
+  val fullCycleBuses = List(io.sdRamBus, io.psgBus, io.uartBus, io.midiBus)
+  for (bus <- fullCycleBuses) {
     bus.address := io.cpuBus.address
     bus.dataOut := io.cpuBus.dataOut
     bus.lds := io.cpuBus.lds
@@ -255,7 +256,7 @@ case class BusController() extends Component {
   }
 
   // Every peripheral participates; devices without extended waits drive True.
-  val deviceBuses = buses ++ selfTimedBuses
+  val deviceBuses = buses ++ fullCycleBuses
   io.clockEn := standardCycleReady && deviceBuses.map(_.ready).reduce(_ && _)
 
   io.cpuBus.dataIn := 0

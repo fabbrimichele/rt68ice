@@ -4,7 +4,7 @@
     section .text, code
 
 ; Monitor-only console setup; serial demo firmware retains its own defaults.
-UART_CONSOLE_DIVISOR equ 5       ; 25 MHz / 16 / 5 = 312500 baud
+UART_CONSOLE_DIVISOR equ 10      ; 25 MHz / 16 / 10 = 156250 baud
 UART_CONSOLE_FCR equ $27         ; Enable/reset both FIFOs, 64-byte mode
 
 IMAGE_MAGIC equ     $52543638   ; ASCII "RT68"

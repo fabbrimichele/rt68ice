@@ -37,7 +37,7 @@ TARGET_APP_DIR := target/app
 # Where the board is connected
 SERIAL_PORT = /dev/ttyACM0
 #SERIAL_BAUD = 19200
-SERIAL_BAUD ?= 312500
+SERIAL_BAUD ?= 156250
 RUN ?= 1
 # Headered EmuTOS image; flash offset must match FLASH_IMAGE_OFFSET in monitor.asm.
 EMUTOS_IMAGE ?= ../emutos-ice/emutos-rt68ice.img

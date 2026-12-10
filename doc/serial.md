@@ -1,95 +1,33 @@
-## Serial
-The console and MIDI ports use the [GHswitt UART16750 core](https://github.com/GHswitt/uart16750)
-through `Uart16750Device`. The original T16450 sources remain available for
-reference, but the current top level does not instantiate them. Console
-registers remain at `$02104000`, MIDI at `$021C4000`, with upper-byte accesses.
-The monitor uses 312,500 baud with 64-byte RX/TX FIFOs; MIDI remains at
-31,250 baud. Monitor handoff disables the console FIFOs for existing programs
-and EmuTOS, retaining the faster baud rate. MIDI FIFO driver support remains
-follow-up work.
-See the [imported source notes](../hw/vhdl/uart16750/README.md) for attribution
-and the local baud-divisor compatibility fix.
+# Serial console and UART16750
 
-### How To
-To test the serial 
-* open a terminal, e.g.:
-  ```bash
-  picocom -b 19200 /dev/ttyACM0
-  ```
-* program the FPGA with the program `serial_test`.
+Console and MIDI use independent [GHswitt UART16750](https://github.com/GHswitt/uart16750)
+instances through `Uart16750Device`. The original T16450 sources remain available
+for reference. Console registers are at `$02104000`, MIDI at `$021C4000`, with
+upper-byte accesses. See the [source attribution and baud correction](../hw/vhdl/uart16750/README.md).
 
-### How calculate the baud divisor
-```
-divisor = UART Clock / 16 / baud
-```
-e.g. 
-```
-divisor = 31.250 MHz / 16 / 19200 = 101
-31.250 MHz / 16 / 101 = 19337 
-```
+## Current settings
 
+| Setting | Console | MIDI |
+| --- | --- | --- |
+| Baud rate | **156,250**, exact divisor **10** at 25 MHz | **31,250**, divisor **50** |
+| Framing | 8N1 | 8N1 |
+| Monitor FIFO mode | 64-byte RX and TX, FCR `$27` | Disabled by existing MIDI software |
+| EmuTOS console FIFO driver | 64-byte RX/TX, RX trigger 16, timeout IRQ handling | MIDI driver unchanged |
 
-## Upload progress
+The monitor polls RX and consumes queued bytes while validating each image's
+CRC. TX FIFO mode is enabled, but monitor character output conservatively
+waits for TX empty; it does not batch writes. Initialization selects 64-byte
+mode while DLAB is set, then restores 8N1 and disables UART interrupts.
+Before RUN or automatic flash boot it drains TX and disables the console
+FIFOs for compatibility with earlier EmuTOS drivers. The new EmuTOS driver
+re-enables them and inherits the monitor's baud rate. TRAP #14 return and
+monitor bus-error recovery restore the monitor setup. Separate serial demo
+ROMs retain their 57,600-baud/FIFO-off defaults.
 
-The host uploader shows the percentage sent, bytes sent/total and percentage
-remaining automatically:
+## Build and load
 
-```sh
-python3 tools/serial_load.py --port /dev/ttyACM0 target/app/blink.bin
-```
-
-A terminal gets one updating line; redirected output gets updates roughly every
-10 percent. Counts include the monitor image header. Progress advances after
-each 1 KiB chunk has drained from the host serial driver; 100 percent describes
-serial transmission, not monitor CRC acceptance. After sending, the uploader
-waits briefly and sends `run` unless `--no-run` is selected, preserving the
-original upload behaviour. It does not read or flush monitor replies, so
-picocom can remain open at the same baud rate to display them. Check the
-monitor's `Done.` or error message there. The image format is unchanged.
-
-## UART16750 integration (2026-12-06)
-
-Both console and MIDI use independent UART16750 instances. The BlackBox includes
-its supporting VHDL entities and the generic FIFO, excluding the Cyclone II
-alternative. The Makefile elaborates `uart_16750` instead of `T16450`.
-The local baud-generator correction produces a 16x tick every N enabled clock
-cycles for divisor N, preserving the existing software divisors (including
-50 for MIDI at 25 MHz). Clock enables gate ticks, clear suppresses ticks and a
-zero divisor stops the generator.
-
-Validation:
-
-- `sbt compile` passed. A temporary GHDL baud-generator test passed divisors
-  1, 2, 27, 50 and 65535, clock-enable pauses, clear, reset and zero-divisor
-  handling. The temporary test is not part of the repository.
-- The user built and routed the complete 68020 design. All reported clock
-  domains passed: system 28.27 MHz against 25 MHz, SDRAM 90.56 against 50,
-  USB 73.19 against 12, HDMI 269.54 against 125, VGA 44.19 against 25 and
-  reference input 190.19 against 25. This does not replace full timing/CDC checks.
-- Reported resources: 21,606/24,288 TRELLIS_COMB, 5,913/24,288 TRELLIS_FF,
-  54/56 DP16KD, 11/28 MULT18X18D and 88/3,036 TRELLIS_RAMW. Logic headroom
-  is 2,682 cells (11.0%); two block RAMs remain free.
-- MIDI playback worked with the first UART replacement. After replacing the
-  console UART too, console operation and upload/boot of the existing EmuTOS
-  image at 57,600 baud worked. No EmuTOS rebuild was required. Final two-UART
-  MIDI playback has not been separately reported.
-
-These checks cover basic transmission/reception with FIFOs disabled. FIFO
-full/empty behaviour, 64-byte mode, sustained RX traffic, receive interrupts,
-timeouts and higher console speeds remain to be tested. The slower build is
-an observation; its cause has not been isolated to a particular UART module.
-
-## Faster monitor and 64-byte FIFOs
-
-The monitor initializes the console to **312,500 baud, 8N1** with divisor 5
-at 25 MHz. It writes FCR `$27` while DLAB is set to enable and clear both
-64-byte FIFOs, then clears DLAB and keeps interrupts disabled. The loader
-polls RX and consumes queued bytes while validating the image CRC. TX FIFO
-mode is enabled, but character output still conservatively waits for TX
-empty; software transmit batching is not implemented in this change.
-
-This change is on `monitor-uart-fifo`. It requires rebuilding and programming
-the FPGA bitstream because the monitor is embedded in ROM:
+The monitor is embedded in the FPGA ROM. Build and program the updated
+bitstream before using the 156,250-baud host defaults:
 
 ```sh
 make rt68ice.bit
@@ -97,55 +35,155 @@ make prog
 make serial-open
 ```
 
-Picocom can remain open at 312,500 baud to display monitor replies while the
-uploader sends data. Do not type into picocom during the transfer. The Makefile
-and uploader default to 312,500 baud:
+Set SW1 OFF and SW0 OFF to enter the monitor after reset. `make serial-open`
+uses picocom; exit with **Ctrl+A, then Ctrl+X**. For boot modes and flash layout,
+see [flash boot documentation](spi_flash.md).
+
+From a clean monitor prompt, upload a diagnostic or EmuTOS:
 
 ```sh
 make serial-load BIN=sdram_test.bin
-python3 tools/serial_load.py --port /dev/ttyACM0 ../emutos-ice/emutos-rt68ice.img
+python3 tools/serial_load.py ../emutos-ice/emutos-rt68ice.img
 ```
 
-The Linux uploader uses `termios2`/`BOTHER` for this custom baud rate and
-checks that the tty driver reports the requested speed. Its custom-rate ABI
-matches asm-generic Linux termios2 (including x86 and ARM). The USB serial
-bridge must actually support the rate; tty readback is not a measurement of
-physical baud accuracy. Picocom must also support custom baud rates.
-For older monitor bitstreams, explicitly use `--baud 57600`, or
-`make serial-load BIN=sdram_test.bin SERIAL_BAUD=57600`. Changing the host
-option alone does not change the FPGA's baud rate.
+Picocom can remain open at the same speed to display monitor replies. Do not
+type during a transfer. The uploader sends `load`, the image, then RUN after
+a brief delay. It neither reads nor flushes replies. `--no-run` suppresses RUN.
+The progress display reports bytes transmitted, not CRC acceptance: require
+`Loading...`, `Done.` and the expected `Loaded at` address in the terminal.
+Do not enter LOAD manually before invoking the normal uploader; that command
+would then be interpreted as image-header bytes. Reset before retrying after
+a failed transfer leaves binary data in the command parser.
 
-Before `run` or automatic flash boot, the monitor waits for TX to finish and
-disables both console FIFOs. Existing EmuTOS compares the complete IIR byte
-against `$04` and cannot handle FIFO status bits/timeouts; leaving FIFOs enabled
-would break its receive interrupt handling. EmuTOS inherits **312,500 baud**
-from the monitor and requires no rebuild for this FIFO-off handoff. Returning
-through monitor TRAP #14, or the monitor bus-error recovery, restores the fast
-monitor configuration and clears the queues. The separate serial demo ROMs
-retain their 57,600-baud/FIFO-off initialization defaults. Programs that
-explicitly reconfigure the console can change its baud until returning to the
-monitor. MIDI initialization and speed are unchanged.
+Custom baud/raw setup uses one Linux `termios2`/`BOTHER` operation, followed by
+a 100 ms settling delay. It does not temporarily select 38,400 baud. The ABI
+matches asm-generic Linux termios2, including x86 and ARM. Driver speed readback
+checks acceptance of the requested rate, not physical line accuracy. Picocom
+and the USB bridge must support the custom rate.
 
-Local validation passed firmware/application assembly and FPGA HDL elaboration.
-A temporary GHDL UART simulation verified monitor initialization, FIFO status,
-a full 64-byte RX burst, 64 queued TX frames at 312,500 baud, FIFO-off
-handoff and restoration of monitor FIFO mode. Linux PTY tests
-verified standard/custom baud configuration and a 76,800-byte upload. The
-original send-delay-run behaviour is retained without reading acknowledgements,
-so a separate terminal can display monitor replies; `--no-run` suppresses RUN.
+For older bitstreams, explicitly use `--baud 57600` or `--baud 312500`, as
+appropriate. Changing the host option alone does not change the FPGA rate.
+The Makefile equivalent is `SERIAL_BAUD=57600` or `SERIAL_BAUD=312500`.
 
-On 2026-12-06, the supplied monitor output showed CRC acceptance of the
-234,980-byte EmuTOS image at `$01F80000` over the faster connection. After
-restoring the uploader's original send-delay-run flow, the user confirmed
-that everything worked. The removed acknowledgement reader had competed with
-picocom for replies; the final uploader neither reads nor flushes them.
-This establishes initial board operation, not a sustained-traffic or repeated
-transfer stress result. Detailed elapsed upload timings were not recorded.
-The earlier hardware results above describe the 57,600-baud/FIFO-off baseline.
+## Power cycles and image versions
 
-On hardware, check the prompt and console input first, then repeatedly load a
-small program and the larger EmuTOS image. Require CRC acceptance each time;
-check program output, return to monitor and EmuTOS serial input/output. Compare
-elapsed transfer times before considering any further speed increase. Raw 8N1
-wire throughput rises from 5,760 to 31,250 bytes/s (about 5.43x); actual end-to-end
-upload speed is not yet measured.
+**`make prog` programs FPGA SRAM; serial upload loads EmuTOS into RAM. Both
+are lost on power-off.** Flash may still contain older FPGA/EmuTOS versions.
+This caused a later XYZ startup failure after moving the SD card to the PC.
+After power-cycling, reload the tested versions before repeating the test:
+
+```sh
+cd ~/rt68ice
+make prog
+python3 tools/serial_load.py ~/emutos-ice/emutos-rt68ice.img
+```
+
+Permanent flash installation is separate work; see the flash documentation.
+These tests did not establish that the current versions were installed in flash.
+
+## XYZ / ZMODEM testing
+
+Use EmuTOS built with `RT68ICE_DEFS=-DCONF_SERIAL_CONSOLE=0` so serial input
+enters the RS232 IOREC instead of the console keyboard queue. Clean when
+switching that build option to avoid mixing differently configured objects.
+Operate EmuTOS using the USB keyboard/display.
+
+Generate the test file in a persistent folder, before starting XYZ:
+
+```sh
+mkdir -p ~/uart-test
+dd if=/dev/urandom of=~/uart-test/FIFOTEST.BIN bs=1024 count=256
+sha256sum ~/uart-test/FIFOTEST.BIN
+```
+
+Remove the earlier destination test file, restart XYZ in receive mode, and
+close picocom. ZMODEM needs to read protocol replies; a separate terminal
+would compete for them. Configure the port explicitly because terminal exit
+can restore old baud/line settings, then send using the original `sz -b -e`
+options (no added window or packet limits):
+
+```sh
+python3 - <<'PYCODE'
+import os, subprocess, sys
+sys.path.insert(0, os.path.expanduser("~/rt68ice/tools"))
+from serial_load import configure_serial
+filename = os.path.expanduser("~/uart-test/FIFOTEST.BIN")
+if not os.path.isfile(filename):
+    raise SystemExit("Create ~/uart-test/FIFOTEST.BIN before starting XYZ")
+with open("/dev/ttyACM0", "r+b", buffering=0) as port:
+    configure_serial(port.fileno(), 156250)
+    subprocess.run(["sz", "-b", "-e", filename],
+                   stdin=port, stdout=port, check=True)
+PYCODE
+```
+
+Require completion on both ends without timeout/cancellation or a skipped-file
+message, then safely move the SD card to Linux and compare:
+
+```sh
+sha256sum ~/uart-test/FIFOTEST.BIN
+sha256sum /run/media/michele/EMUTOS/FIFOTEST.BIN
+```
+
+The received file must have 262,144 bytes and a matching hash. Reload the
+FPGA/EmuTOS versions after power-off before another board test.
+
+## UART bus-direction correction
+
+UART16750 detects transfer-ending edges. Feeding it the bus controller's
+pulsed `gatedWrite` while driving RD as its inverse could create unintended
+reads during TX, consuming queued RX bytes at shared register address zero.
+Console and MIDI now receive stable CPU write direction for the whole access.
+Chip select is qualified with the upper-byte strobe (`sel && uds`), preventing
+idle-address and lower-byte cycles from acknowledging UART operations. Other
+pulsed-write devices, addresses and CPU wait policy are unchanged.
+
+## Validation
+
+Final reported board checks on **2026-12-10**, at **156,250 baud**:
+
+- **Four consecutive EmuTOS monitor uploads succeeded** after the host startup
+  adjustment. The uploader retained write-only send-delay-run behaviour.
+- Console operation passed with the new EmuTOS FIFO driver.
+- **Two 256 KiB XYZ transfers completed on both ends and matched SHA-256**:
+  `c20b55f01c3ee2e174e5b9c67b757286d4cca2674c5f6f765c2ff58276aabcba`.
+- A subsequent startup failure was traced to older flashed versions being
+  booted after power-off; reloading the tested versions restored operation.
+
+Local checks during implementation:
+
+- Firmware/apps assembly, Scala compilation and top-level HDL elaboration.
+- Existing BusController regression: READY, BERR, address isolation, interrupt
+  priority and stable write direction throughout console/MIDI accesses.
+- Temporary GHDL negative control reproduced RX-byte loss during a TX write
+  with the old mapping; the corrected mapping preserved queued RX bytes.
+- UART simulation at divisor 10: 64-byte RX/TX order and serial timing,
+  FIFO-off handoff and short-burst receive-timeout interrupts.
+- Linux PTY tests: atomic custom raw/baud setup without intermediate speed,
+  exact EmuTOS image transmission, terminal ownership of replies, automatic
+  RUN without acknowledgement and `--no-run` (plus the 57,600-baud override).
+- Temporary compiled-monitor simulation using the production CPU, bus, UART
+  and cache accepted three LOAD commands and CRC-protected images. External
+  SDRAM was modelled; boot-cancellation and full-board timing were not covered.
+
+Earlier tests at 312,500 baud included an initially successful upload, later
+command/transfer failures, and a 256 KiB file with correct hash but failed
+protocol completion. Reducing the rate, correcting bus timing, fixing host
+startup and reloading current versions were not isolated as independent board
+experiments; do not attribute every earlier failure to a single cause.
+
+The final checks establish the tested monitor and XYZ paths. Longer soak,
+overflow/error injection, mixed peripheral load, warm-reset and flash-boot
+checks remain useful. MIDI FIFO support is still follow-up work. No precise
+end-to-end upload timing was recorded; nominal 8N1 wire capacity is 15,625
+bytes/s, about 2.71 times the previous 57,600-baud setting.
+
+### Earlier two-UART build resource baseline
+
+Before the later baud/bus changes, the two-UART 68020 build reported
+21,606/24,288 TRELLIS_COMB, 5,913 TRELLIS_FF, 54/56 DP16KD, 11/28 MULT18X18D
+and 88 TRELLIS_RAMW. System Fmax was 28.27 MHz against 25 MHz; SDRAM 90.56
+against 50, USB 73.19 against 12, HDMI 269.54 against 125, VGA 44.19 against
+25 and reference input 190.19 against 25. These are historical figures, not
+resource/timing measurements of the final corrected bitstream. Passing those
+per-clock checks did not establish complete timing/CDC sign-off.

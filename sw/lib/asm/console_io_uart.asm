@@ -83,7 +83,7 @@ poll_chr:
 ; Routine:    uart_init
 ; Purpose:    Initializes the console UART, 8N1, with interrupts disabled.
 ;             Defaults to 57600 baud (divisor 27), FIFOs disabled. The monitor
-;             overrides the divisor to 5 (312500 baud) and FCR to $27 (64-byte
+;             overrides the divisor to 10 (156250 baud) and FCR to $27 (64-byte
 ;             RX/TX FIFOs). Polling reads consume queued bytes in order;
 ;             put_chr conservatively waits for TX FIFO empty before each byte.
 ; Input:      None.
