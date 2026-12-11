@@ -1,7 +1,15 @@
 # Hardware settings
+.DEFAULT_GOAL := all
 TARGET = rt68ice
 TOP = Rt68IceTopLevel
 SCALA_PACKAGE = rt68ice
+# Preserve the tested default; select CPU=68000 for the smaller configuration.
+CPU ?= 68020
+ifneq ($(CPU),68000)
+ifneq ($(CPU),68020)
+$(error CPU must be 68000 or 68020)
+endif
+endif
 # Include the optional cache profiling counters (0 = omit, 1 = include).
 CACHE_STATS ?= 0
 ifneq ($(CACHE_STATS),0)
@@ -9,10 +17,18 @@ ifneq ($(CACHE_STATS),1)
 $(error CACHE_STATS must be 0 or 1)
 endif
 endif
-VERILOG_SOURCES = hw/gen/$(TOP).v
-MERGED_VHDL = hw/gen/mergeRTL.vhd
-MERGED_VERILOG = hw/gen/mergeRTL.v
+# Keep each CPU/profiler configuration's HDL and bitstream independent.
+FPGA_BUILD_DIR := target/fpga/cpu$(CPU)-stats$(CACHE_STATS)
+HDL_DIR := $(FPGA_BUILD_DIR)/hdl
+FPGA_TARGET := $(FPGA_BUILD_DIR)/$(TARGET)
+VERILOG_SOURCES = $(HDL_DIR)/$(TOP).v
+MERGED_VHDL = $(HDL_DIR)/mergeRTL.vhd
+MERGED_VERILOG = $(HDL_DIR)/mergeRTL.v
+USB_ROM_SOURCE := hw/verilog/usb_hid_host_rom.hex
+USB_ROM := $(HDL_DIR)/usb_hid_host_rom.hex
 SPINAL_SOURCES := $(shell find hw/spinal -type f -name '*.scala')
+RTL_SOURCES := $(shell find hw/vhdl hw/verilog -type f \( -name '*.vhd' -o -name '*.v' -o -name '*.sv' -o -name '*.hex' \))
+SBT_SOURCES := build.sbt project/build.properties $(wildcard project/*.sbt)
 #WAVE_FILE = simWorkspace/VgaRasterEngine/test/wave.fst
 #WAVE_FILE = simWorkspace/VgaDevice/test/wave.fst
 WAVE_FILE = simWorkspace/SdRamDevice/test/wave.vcd
@@ -47,17 +63,31 @@ ASSETS_IMG_DIR = assets/images
 IMG_TOOL = tools/img2planes.py
 
 
-.PHONY: all clean rom prog prog-flash prog-emutos view-wave monitor images
+.PHONY: all clean rom apps spinal prog prog-flash prog-emutos view-wave monitor images
+.PHONY: $(TARGET).bit $(TARGET).config $(TARGET).json
 
 all: images $(TARGET).bit
 
-# 1. Generate Verilog from SpinalHDL (The bridge)
-spinal: $(VERILOG_SOURCES) $(MERGED_VHDL)
-$(VERILOG_SOURCES) $(MERGED_VHDL): $(SPINAL_SOURCES) rom apps
-	sbt "runMain $(SCALA_PACKAGE).$(TOP)Verilog --cache-stats=$(CACHE_STATS)"
+# Familiar target names select the current configuration; no shared root copy.
+$(TARGET).bit: $(FPGA_TARGET).bit
+	@echo "Bitstream: $<"
+$(TARGET).config: $(FPGA_TARGET).config
+$(TARGET).json: $(FPGA_TARGET).json
+
+# 1. Generate HDL once for all outputs (GNU Make 4.3+ grouped targets).
+# Only the actual monitor ROM output is needed, not all firmware and apps.
+spinal: $(VERILOG_SOURCES) $(MERGED_VHDL) $(MERGED_VERILOG) $(USB_ROM)
+$(VERILOG_SOURCES) $(MERGED_VHDL) $(MERGED_VERILOG) &: $(SPINAL_SOURCES) $(RTL_SOURCES) $(SBT_SOURCES) $(HEX_CLASS_DIR)/monitor.hex Makefile
+	@mkdir -p $(HDL_DIR)
+	sbt "runMain $(SCALA_PACKAGE).$(TOP)Verilog --cpu=$(CPU) --cache-stats=$(CACHE_STATS) --output-dir=$(HDL_DIR)"
+
+# The merged USB RTL loads this file relative to its generated directory.
+$(USB_ROM): $(USB_ROM_SOURCE)
+	@mkdir -p $(HDL_DIR)
+	cp $< $@
 
 # 2. Synthesis
-$(TARGET).json: $(VERILOG_SOURCES) $(MERGED_VHDL) Makefile
+$(FPGA_TARGET).json: $(VERILOG_SOURCES) $(MERGED_VHDL) $(MERGED_VERILOG) $(USB_ROM) Makefile
 	#yosys -p "synth_ecp5 -json $@" $(VERILOG_SOURCES)
 	yosys -m ghdl -p "ghdl -C --std=08 -C -fsynopsys -C --latches $(MERGED_VHDL) -e TG68KdotC_Kernel; \
 		ghdl -C --std=08 -C -fsynopsys -C --latches $(MERGED_VHDL) -e spi_master; \
@@ -68,19 +98,19 @@ $(TARGET).json: $(VERILOG_SOURCES) $(MERGED_VHDL) Makefile
 		synth_ecp5 -abc2 -top $(TOP) -json $@"
 
 # 3. Place & Route (Using the LPF file!)
-$(TARGET).config: $(TARGET).json
+$(FPGA_TARGET).config: $(FPGA_TARGET).json $(LPF) Makefile
 	nextpnr-ecp5 $(DEVICE) $(PACKAGE) --speed 6 --json $< --textcfg $@ --lpf $(LPF) --freq 30
 
 # 4. Bitstream
-$(TARGET).bit: $(TARGET).config
+$(FPGA_TARGET).bit: $(FPGA_TARGET).config
 	ecppack --compress $< $@
 
 # 5. Load to FPGA
-prog: # $(TARGET).bit
-	openFPGALoader -c cmsisdap --vid=0x1d50 --pid=0x602b $(TARGET).bit
+prog: $(FPGA_TARGET).bit
+	openFPGALoader -c cmsisdap --vid=0x1d50 --pid=0x602b $<
 
 # 6. Load to FLASH (permanent)
-prog-flash: $(TARGET).bit
+prog-flash: $(FPGA_TARGET).bit
 	openFPGALoader -f -c cmsisdap --vid=0x1d50 --pid=0x602b $<
 
 # Program only the application region, preserving the FPGA bitstream at zero.
@@ -137,6 +167,7 @@ $(HEX_CLASS_DIR)/monitor.hex: LD_SCRIPT = $(ASM_SRC_DIR)/monitor.ld
 $(HEX_CLASS_DIR)/monitor.hex: $(ASM_SRC_DIR)/monitor.ld
 
 $(HEX_CLASS_DIR)/%.hex: $(ASM_SRC_DIR)/%.asm $(ASM_LIB_SOURCES) $(ASM_SRC_DIR)/fw.ld
+	@mkdir -p $(BIN_GEN_DIR) $(HEX_SPINAL_DIR)
 	@echo "----------------------------------------------"
 	@echo "- Assembling and Converting '$*'"
 	@echo "----------------------------------------------"

@@ -48,9 +48,13 @@ Suggested order; keep each feature in a separate branch.
    All CoreMark runs validate; the matched GCC 4.6.4 68020-targeted build is
    about 18% faster than the 68000-targeted build on the same 68020 core.
    Broader compatibility and repeated performance checks remain useful; keep
-   the 68000 fallback and headroom for SDRAM video. The CPU type currently
-   requires a Scala selection and rebuild; a build-time selector remains a
-   possible follow-up. The external data bus remains 16 bits.
+   the 68000 fallback and headroom for SDRAM video. CPU selection is now
+   `CPU=68000|68020` (default 68020), with separate CPU/profiler build outputs.
+   The user reported a successful 68000 bitstream build in approximately
+   2 minutes versus 38 minutes for the previous 68020 build (2026-12-11;
+   not a controlled comparison). Verify the new build selection on hardware
+   before adopting 68000 for daily development. The external data bus remains
+   16 bits.
 3. **Finish UART16750 follow-up validation and MIDI FIFO support.** Console
    and MIDI core replacement, monitor 64-byte FIFOs, stable bus direction and
    upper-byte access qualification are implemented. The monitor/host default
