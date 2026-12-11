@@ -16,7 +16,11 @@ import scala.language.postfixOps
 //noinspection SpellCheckingInspection
 //noinspection TypeAnnotation
 //noinspection ScalaWeakerAccess
-case class Rt68IceTopLevel(romFile: String, enableCacheStats: Boolean = false) extends Component {
+case class Rt68IceTopLevel(
+  romFile: String,
+  enableCacheStats: Boolean = false,
+  cpuType: M68KType.M68KType = M68KType.M68020
+) extends Component {
   val io = new Bundle {
     val led = out Bits(3 bits)
     val leds = out Bits(16 bits)
@@ -44,7 +48,7 @@ case class Rt68IceTopLevel(romFile: String, enableCacheStats: Boolean = false) e
     val bus = new BusController
 
     // CPU
-    val cpu = M68K(cpuType = M68KType.M68020)
+    val cpu = M68K(cpuType = cpuType)
     cpu.io.ipl := bus.io.ipl
     cpu.io.clockEn := bus.io.clockEn
     cpu.io.busErr := bus.io.busErr
@@ -166,13 +170,34 @@ case class Rt68IceTopLevel(romFile: String, enableCacheStats: Boolean = false) e
 }
 
 object Rt68IceTopLevelVerilog extends App {
-  private val enableCacheStats = args.toList match {
-    case Nil | List("--cache-stats=0") => false
-    case List("--cache-stats=1") => true
-    case _ => sys.error("Usage: Rt68IceTopLevelVerilog [--cache-stats=0|--cache-stats=1]")
+  private val usage = "Usage: Rt68IceTopLevelVerilog " +
+    "[--cpu=68000|68020] [--cache-stats=0|1] [--output-dir=PATH]"
+  private val options = args.map { argument =>
+    argument.split("=", 2) match {
+      case Array(key @ ("--cpu" | "--cache-stats" | "--output-dir"), value) => key -> value
+      case _ => sys.error(usage)
+    }
+  }.toMap
+  require(options.size == args.length, s"Duplicate option. $usage")
+
+  private val cpuName = options.getOrElse("--cpu", "68020")
+  private val cpuType = cpuName match {
+    case "68000" => M68KType.M68000
+    case "68020" => M68KType.M68020
+    case _ => sys.error(s"CPU must be 68000 or 68020. $usage")
   }
+  private val enableCacheStats = options.getOrElse("--cache-stats", "0") match {
+    case "0" => false
+    case "1" => true
+    case _ => sys.error(s"Cache stats must be 0 or 1. $usage")
+  }
+  private val outputDirectory = options.getOrElse("--output-dir", "hw/gen")
+  require(outputDirectory.nonEmpty, "Output directory must not be empty")
+
+  println(s"CPU: M$cpuName")
   println(s"Cache profiler: ${if (enableCacheStats) "enabled" else "disabled"}")
-  private val report = Config.spinal.generateVerilog(
-    Rt68IceTopLevel(romFile = "monitor.hex", enableCacheStats = enableCacheStats))
-  report.mergeRTLSource("mergeRTL") // Merge all rtl sources into mergeRTL.vhd and mergeRTL.v files
+  println(s"HDL output: $outputDirectory")
+  private val report = Config.spinal.copy(targetDirectory = outputDirectory).generateVerilog(
+    Rt68IceTopLevel(romFile = "monitor.hex", enableCacheStats = enableCacheStats, cpuType = cpuType))
+  report.mergeRTLSource("mergeRTL")
 }

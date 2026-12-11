@@ -10,7 +10,37 @@ MIDI playback and reset. The matched GCC 4.6.4 CoreMark pair validates and shows
 about 18% higher throughput when compiled for 68020 on the same core; existing
 68000 code does not show a substantial CPU-mode speedup. See the
 [CPU configuration, limitations and hardware results](doc/cpu-68020.md).
-The 68000 fallback remains selectable in Scala; rebuild before changing cores.
+Select the CPU at build time; **68020 remains the default**:
+
+```sh
+make rt68ice.bit CPU=68000
+make prog CPU=68000
+# Return to the 68020 configuration:
+make rt68ice.bit CPU=68020
+make prog CPU=68020
+```
+
+`CACHE_STATS=0|1` can be combined with either CPU. Hardware outputs are isolated
+under `target/fpga/cpu68000-stats0/`, `cpu68020-stats0/`, and the corresponding
+`stats1` directories. Generated HDL is in each directory's `hdl/` subdirectory.
+The familiar `rt68ice.bit`, `.config` and `.json` Make targets are aliases;
+**they do not update shared files at the repository root**. Use `make prog`
+or `make prog-flash` with the same CPU/profiler parameters as the build. Both
+programming targets build the selected configuration if needed and use its
+bitstream, never a legacy root-level file. `make clean` removes all variants.
+
+GNU Make **4.3 or newer** is required for grouped HDL outputs. Repeated unchanged
+builds reuse generated HDL, synthesis and routing results; changing a CPU or
+profiler option selects that configuration's own outputs. Firmware ROM is
+shared because it uses 68000-compatible code. Run separate configuration builds
+sequentially within one checkout; sbt/compiler and firmware intermediates remain
+shared.
+
+The existing EmuTOS image detects either CPU without an OS rebuild. Programs
+compiled specifically for 68020, such as `CM020.TOS`, require that CPU mode.
+A user-reported 68000 bitstream build took approximately 2 minutes, compared
+with 38 minutes for the previous 68020 build (about 19 times faster). These are
+observed development builds, not a controlled timing comparison.
 
 ## SDRAM cache
 
