@@ -18,7 +18,7 @@
   32K output, an EmuTOS temperature API and the module's EEPROM remain deferred.
   See the [module reference and validation results](ds3231.md).
 
-- **MIDI OUT (2026-11-29).** The independent T16450 UART, SN7407N output
+- **MIDI OUT (2026-11-29).** The independent UART (now UART16750), SN7407N output
   interface and standalone monitor test are implemented and merged into
   RT68ICE `main`. EmuTOS BIOS output and XBIOS `Midiws()` support are merged
   into emutos-ice `master`; the companion C test is merged into emutos-apps
@@ -28,21 +28,20 @@
   [SN7407N schematic](../hw/kicad/midi-out/README.md) and
   [EmuTOS software compatibility list](https://github.com/fabbrimichele/emutos-ice/blob/master/doc/software-compatibility.md).
 
+- **MIDI IN (2026-12-13).** The opto-isolated receiver on H3, UART16750
+  level-2 routing, polling and interrupt-driven monitor diagnostics, EmuTOS
+  FIFO/BIOS input driver and MIDIIN.TOS companion diagnostic are implemented.
+  The user confirmed both monitor reception and MIDIIN.TOS on EmuTOS. The
+  matching changes are prepared in the three repositories for merging.
+  See [MIDI IN tests](midi.md#standalone-midi-in-test). Extended sustained
+  traffic, overflow/error injection and mixed-activity/reset checks remain
+  follow-ups. Direct Atari ACIA/MFP compatibility is separate work.
+
 ## Planned features
 
 Suggested order; keep each feature in a separate branch.
 
-1. **Add MIDI IN.** Build the opto-isolated DIN input interface, connect UART
-   receive interrupts to the CPU and implement EmuTOS MIDI receive support.
-   Validate reception with standalone loopback and sustained-traffic tests.
-   Coordinate receive/FIFO handling with the UART replacement below; direct
-   Atari MIDI ACIA compatibility is separate follow-up work. MIDI OUT is
-   complete as recorded above. On 2026-12-13, the standalone polling
-   `midi_in_test` confirmed keyboard reception through H3, including Active
-   Sensing, Note On and running-status note releases. See the
-   [monitor MIDI IN test](midi.md#standalone-midi-in-test). Interrupt routing
-   and EmuTOS receive support remain pending.
-2. **Evaluate 68020 mode.** Evaluation on `cpu-68020` now includes the optional
+1. **Evaluate 68020 mode.** Evaluation on `cpu-68020` now includes the optional
    profiler and RAM-backed cache validity from `main`. CPU smoke tests and the
    cache regression pass. The complete candidate fits at 20,922/24,288 logic
    cells and passes system timing at 26.97 MHz against 25 MHz. See
@@ -56,10 +55,10 @@ Suggested order; keep each feature in a separate branch.
    `CPU=68000|68020` (default 68020), with separate CPU/profiler build outputs.
    The user reported a successful 68000 bitstream build in approximately
    2 minutes versus 38 minutes for the previous 68020 build (2026-12-11;
-   not a controlled comparison). Verify the new build selection on hardware
-   before adopting 68000 for daily development. The external data bus remains
-   16 bits.
-3. **Finish UART16750 follow-up validation and MIDI FIFO support.** Console
+   not a controlled comparison). EmuTOS 68000 boot was confirmed after the
+   exception-frame initialization fix on 2026-12-11. The external data bus
+   remains 16 bits.
+2. **Extend UART16750 validation.** Console
    and MIDI core replacement, monitor 64-byte FIFOs, stable bus direction and
    upper-byte access qualification are implemented. The monitor/host default
    is 156,250 baud (divisor 10). On 2026-12-10, four consecutive monitor uploads
@@ -67,28 +66,29 @@ Suggested order; keep each feature in a separate branch.
    transfers with matching SHA-256 and completion on both ends. See
    [serial setup and validation](serial.md#validation).
    Keep longer stress, overflow/error injection, mixed-peripheral, warm-reset
-   and flash-boot checks as follow-ups. MIDI FIFO-aware software and MIDI IN
-   receive/IRQ integration remain to be implemented. Defer the third UART to
+   and flash-boot checks as follow-ups. EmuTOS MIDI FIFO output and MIDI IN
+   receive/IRQ integration are implemented; basic playback and BIOS reception
+   have been confirmed on hardware. Defer the third UART to
    preserve resources for SDRAM video; the MIDI UART can serve MIDI IN and OUT.
    SRAM FPGA programming and serial-loaded EmuTOS do not survive power-off:
    reload both tested versions before repeating tests after checking the SD
    card on the PC. A later startup failure was resolved this way.
-4. **Test FreeMiNT.** Start with a minimal 68000-compatible setup using the
+3. **Test FreeMiNT.** Start with a minimal 68000-compatible setup using the
    existing EmuTOS services, without Atari-specific hardware drivers. Verify
    machine detection, timer scheduling, keyboard, storage and memory handling.
    This can be attempted before 68020 mode; MMU memory protection is unavailable.
-5. **Add chunky video and port Doom.** Add a 320x240, 8-bit indexed-colour
+4. **Add chunky video and port Doom.** Add a 320x240, 8-bit indexed-colour
    mode using the existing FPGA framebuffer. Start with a silent doomgeneric
    EmuTOS port, WAD loading, keyboard input, palette updates and a 320x200 game
    image. Measure a repeatable timedemo before choosing optimizations; neither
    a particular frame rate nor 68020 speedup is established yet.
-6. **Optionally move VRAM to SDRAM.** Add SDRAM arbitration, scanout buffering,
+5. **Optionally move VRAM to SDRAM.** Add SDRAM arbitration, scanout buffering,
    clock-domain handling and a policy ensuring video sees completed CPU writes.
    Validate one fixed mode before adding programmable framebuffer addresses
    and switching buffers at vertical blank. Preserve the FPGA framebuffer as
    a bring-up fallback where resources permit. Double buffering needs software
    support; it is not automatically enabled for the desktop.
-7. **Add a standalone Forth environment.** Port a 68000-compatible Forth and
+6. **Add a standalone Forth environment.** Port a 68000-compatible Forth and
    provide serial-console input/output. Allow selection of monitor, Forth or
    EmuTOS at boot; alternatively, start Forth from the monitor as a loadable
    program before adding a boot selector. Define its load address and memory

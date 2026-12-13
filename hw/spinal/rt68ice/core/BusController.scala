@@ -94,10 +94,11 @@ case class BusController() extends Component {
     io.ipl := B"011"        // bitwise not 4
   } elsewhen io.uartBus.irq {
     io.ipl := B"100"        // bitwise not 3
+  } elsewhen io.midiBus.irq {
+    io.ipl := B"101"        // bitwise not 2
   } otherwise {
     io.ipl := B"111"        // bitwise not 0
   }
-
 
   // ------------------------
   //    Address Decoding
