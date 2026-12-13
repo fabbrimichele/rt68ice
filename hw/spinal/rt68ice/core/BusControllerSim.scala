@@ -126,7 +126,7 @@ object BusControllerSim extends App {
     driveTransfer(0xfffffff2L, busState = 2, uds = true, lds = true)
     assert(!dut.io.busErr.toBoolean, "An interrupt-acknowledge cycle raised BERR")
 
-    // Interrupt priorities descend from USB 6 through UART 3.
+    // Interrupt priorities descend from USB 6 through MIDI 2.
     dut.io.timerBus.irq #= true
     sleep(1)
     assert(dut.io.ipl.toInt == 2, "The timer did not request interrupt level 5")
@@ -148,6 +148,38 @@ object BusControllerSim extends App {
     dut.io.uartBus.irq #= true
     sleep(1)
     assert(dut.io.ipl.toInt == 4, "UART did not request interrupt level 3")
-    println("Bus controller checks passed: READY, BERR, console/MIDI isolation, stable UART direction and interrupt priorities")
+    dut.io.uartBus.irq #= false
+    sleep(1)
+    assert(dut.io.ipl.toInt == 7, "Clearing all interrupt sources did not restore idle IPL")
+
+    dut.io.midiBus.irq #= true
+    sleep(1)
+    assert(dut.io.ipl.toInt == 5, "MIDI did not request interrupt level 2")
+
+    // Every higher-priority source must override a pending MIDI request.
+    // Clearing that source must expose MIDI again, without losing its IRQ.
+    for ((port, encodedIpl, name) <- Seq(
+      (dut.io.uartBus, 4, "console UART"),
+      (dut.io.videoBus, 3, "video"),
+      (dut.io.timerBus, 2, "timer"),
+      (dut.io.usbBus, 1, "USB"))) {
+      port.irq #= true
+      sleep(1)
+      assert(dut.io.ipl.toInt == encodedIpl, s"$name did not take priority over MIDI")
+      port.irq #= false
+      sleep(1)
+      assert(dut.io.ipl.toInt == 5, s"MIDI IRQ was lost after clearing $name")
+    }
+
+    // Level-2 autovector acknowledge is a valid CPU-space read. It does not
+    // clear the peripheral's request: the UART handler must service it.
+    driveTransfer(0xfffffff4L, busState = 2, uds = true, lds = true)
+    assert(!dut.io.busErr.toBoolean, "MIDI interrupt acknowledge raised BERR")
+    assert(dut.io.ipl.toInt == 5, "Acknowledging MIDI incorrectly cleared its IRQ")
+    dut.io.midiBus.irq #= false
+    sleep(1)
+    assert(dut.io.ipl.toInt == 7, "Clearing MIDI did not restore idle IPL")
+
+    println("Bus controller checks passed: READY, BERR, console/MIDI isolation, stable UART direction and IRQ priorities including MIDI level 2")
   }
 }

@@ -214,3 +214,74 @@ successful return to the monitor. No receive-error messages appear in the
 supplied successful log. This establishes basic electrical/UART reception;
 sustained traffic, overflow tests and interrupt-driven EmuTOS reception
 remain follow-ups.
+
+## Interrupt-driven MIDI IN test
+
+`midi_in_irq_test` is separate from the polling diagnostic. It requires the
+FPGA to route `midiBus.irq` to CPU interrupt level 2. First build and program
+that routing from the `midi-interrupt` branch, for example:
+
+```sh
+make rt68ice.bit CPU=68000
+make prog CPU=68000
+make target/app/midi_in_irq_test.bin
+python3 tools/serial_load.py --port /dev/ttyACM0 --baud 156250 target/app/midi_in_irq_test.bin
+```
+
+Enter the monitor before uploading. Run before loading EmuTOS, with the
+monitor's VBR at zero. Use the same CPU/CACHE_STATS settings for FPGA build
+and programming. The test does not build or program the FPGA automatically.
+With an older bitstream lacking IRQ routing, initialization can pass but no
+bytes will be displayed; use the polling test to distinguish that case from
+a wiring problem.
+
+The level-2 handler drains the UART into a 256-byte ring (255 usable slots).
+Foreground code prints the queued bytes in hexadecimal. The handler never
+prints, preserves its working registers and returns with RTE. It handles
+receive-data (`IIR & $0F = $04`), character timeout (`$0C`) and line-status
+(`$06`) sources. FCR `$67` enables 64-byte FIFOs with a 16-byte receive
+threshold; short note messages and Active Sensing reach the handler via
+character timeout, approximately 1.28 ms after reception stops. IER `$05`
+enables receive-data/timeout and line-status interrupts; TX interrupts and
+loopback stay disabled. No MIDI output is sent.
+
+Press `s` on the serial console to display hexadecimal counters:
+
+- `IRQs`: handler entries; it should increase as the keyboard sends data.
+- `Bytes`: bytes read by the handler, including any subsequently dropped.
+- `Errors`: observations of UART overrun/parity/framing/break status.
+- `Drops`: bytes discarded because the software ring was full. The handler
+  still reads RBR in that case, allowing the hardware interrupt to clear.
+- `IIR` and `LSR`: last pending interrupt identification and last sampled
+  line status. FIFO bits make typical pending IIR values `$E4`, `$EC`, `$E6`.
+
+`e` or Esc masks interrupts, disables the MIDI interrupt source, restores
+the previous level-2 vector and entry SR, then returns to the monitor. An
+unexpected interrupt source disables MIDI IRQs and reports an error through
+the foreground. Initialization failure also restores the saved vector. The
+UART remains initialized with interrupts disabled after exit. Level 2 and
+higher CPU interrupts are allowed during the test, so use a normal monitor
+session, not a running OS with other drivers active.
+
+The raw dump is a diagnostic rather than a lossless MIDI recorder. Long
+status output or sustained traffic can fill the software queue; zero drops
+and errors should be checked when validating reception. Basic test steps:
+play/release notes, check `s` for increasing IRQ/byte counts, exit, then run
+the polling test again to check cleanup. Repeat on 68020 after initial
+68000 validation. On 2026-12-13, the user confirmed that this
+interrupt-driven monitor test works on the board. Subsequently MIDIIN.TOS
+also worked through the new EmuTOS BIOS MIDI IN driver, confirming the
+application-to-IRQ receive path. Longer stress, overflow injection and
+warm-reset playback checks remain follow-ups.
+
+Local validation builds the interrupt application and checks its image
+header/CRC. A temporary simulation runs the assembled program on the real
+translated TG68K 68000 core with modeled UART registers and level-2 IRQs.
+It checks 256 ordered bytes through queue wraparound, receive-data and
+character-timeout handling, error/status counts, RTE, and disabled UART
+interrupts/restored level-2 vector on both normal exit and failed setup.
+This does not validate physical UART sampling or end-to-end FPGA timing.
+A blocked-console case additionally receives 512 bytes through interrupts,
+fills all 255 software slots and reports exactly 257 drops. It continues
+servicing interrupts and returns safely when the console becomes available;
+exit may intentionally leave some queued bytes undisplayed.

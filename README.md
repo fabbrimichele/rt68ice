@@ -76,7 +76,7 @@ snapshots of hits, misses, writes, elapsed time and read/write stall cycles.
 The write RAM-wait counter has a documented limitation with posted writes;
 it does not measure background write duration.
 
-## MIDI OUT (bring-up)
+## MIDI IN and OUT
 
 An independent UART16750 instance provides MIDI OUT at 31,250 baud through an SN7407N
 interface. The standalone [MT32-pi / General MIDI test](doc/midi.md) provides
@@ -85,8 +85,14 @@ program behavior passed co-simulation with the original T16450 core. MIDI OUT th
 to an MT32-pi was confirmed on hardware on 2026-11-29.
 EmuTOS BIOS MIDI output and XBIOS `Midiws()` support are implemented and
 hardware-tested, including SMF-PLAYer playback. UART16750 MIDI playback was
-confirmed on 2026-12-06. MIDI FIFO driver support and MIDI IN remain follow-up
-work. See [serial configuration](doc/serial.md) for the independent monitor
+confirmed on 2026-12-06; EmuTOS FIFO output playback was confirmed on
+2026-12-11. MIDI IN uses H3, an opto-isolated 3.3 V receiver and CPU level 2.
+On 2026-12-13, the user confirmed both standalone polling/interrupt monitor
+tests and MIDIIN.TOS using the new EmuTOS BIOS receive driver. See the
+[interrupt test](doc/midi.md#interrupt-driven-midi-in-test) and
+[BIOS input diagnostic](https://github.com/fabbrimichele/emutos-apps/tree/main/rt68ice/midiin).
+Extended traffic/reset checks and direct Atari ACIA/MFP compatibility remain
+follow-ups. See [serial configuration](doc/serial.md) for the independent monitor
 console speed and FIFO settings.
 
 ## RTC
