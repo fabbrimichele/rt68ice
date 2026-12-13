@@ -1,19 +1,20 @@
-# MIDI OUT bring-up
+# MIDI interface bring-up
 
 The independent MIDI UART uses `Uart16750Device` and the GHswitt UART16750
 core at `$021C4000-$021C7FFF`, replacing the original T16450 instance.
 The monitor console uses its independent UART at 156250 baud. MIDI uses 31,250 baud,
 8N1, with divisor 50 at the 25 MHz system clock (DLL=$32, DLM=$00).
 The [local baud-generator fix](../hw/vhdl/uart16750/README.md#local-baud-divisor-compatibility-fix)
-preserves that divisor. The MIDI test and current EmuTOS MIDI driver leave
-MIDI FIFOs disabled and use THRE polling. The monitor console's 64-byte FIFO
+preserves that divisor. The standalone MIDI OUT test uses THRE polling.
+The current EmuTOS driver enables 64-byte FIFOs and tracks safe transmit
+credits; its MIDI playback was confirmed on hardware on 2026-12-11. The monitor console's 64-byte FIFO
 and faster baud are independent of MIDI; see [serial configuration](serial.md#current-settings).
 
 ## Hardware
 
 Use the [SN7407N interface schematic and wiring notes](../hw/kicad/midi-out/README.md).
 The current LPF assigns `midi_txd` to FPGA pin K4 and `midi_rxd` to H3, with
-an RX pull-up for OUT-only testing. Connect K4 to the interface's UART TX
+an RX pull-up in the original OUT-only configuration. Connect K4 to the interface's UART TX
 input (7407 pin 1). H3 can remain disconnected. The drawing's PMOD pin 2
 identifies the UART signal on that interface connector; use jumper wiring
 from K4 rather than assuming a complete expansion-header row matches it.
@@ -127,7 +128,89 @@ bitstream may instead trigger the monitor's bus-error handler.
   UART16750. Subsequent replacement of the console UART passed console and
   EmuTOS upload/boot checks. A separate MIDI replay check after that final
   two-UART build was not reported. See [UART integration results](serial.md#validation).
-- MIDI FIFO enablement, sustained FIFO traffic and MIDI IN electrical/receive
-  integration remain follow-up work. The monitor's 312,500-baud/FIFO changes
+- MIDI OUT FIFO support is merged in EmuTOS and playback was confirmed on
+  2026-12-11. Extended FIFO stress and MIDI IN receive/IRQ integration remain
+  follow-up work. The monitor's 312,500-baud/FIFO changes
   passed an initial EmuTOS upload with CRC acceptance and subsequent user
   confirmation on 2026-12-06; they do not increase MIDI's wire speed.
+
+## Standalone MIDI IN test
+
+`midi_in_test` polls the UART16750 receiver on H3 and prints raw MIDI bytes
+in hexadecimal, 16 per line, on the independent serial console. It does not
+send or echo MIDI output. The opto-isolated input's logic output must idle
+near 3.3 V and pulse toward 0 V; power its logic side from 3.3 V and connect
+its logic ground to FPGA ground. Connect that output to H3. Keep the DIN
+current-loop side isolated, as in the MT32-pi H11L1 receiver circuit.
+
+The existing UART16750 FPGA bitstream already exposes RX. This polling test
+needs no FPGA rebuild, MIDI interrupt routing or EmuTOS receive driver. It
+requires the relocated MIDI UART map at `$021C4000`. A disconnected input
+must have a defined idle-high level; the interface's external 3.3 V pull-up
+provides that when attached. The original internal pull-up may remain enabled
+for this test.
+
+Reset into the monitor, then build and upload from the RT68ICE repository:
+
+```sh
+make target/app/midi_in_test.bin
+python3 tools/serial_load.py --port /dev/ttyACM0 --baud 156250 target/app/midi_in_test.bin
+```
+
+Alternatively, use `make serial-load BIN=midi_in_test.bin`. The program runs
+at `$00010000`; if auto-run is disabled, enter `run 00010000`. Picocom may
+remain open at 156250 baud to display output; do not type during the upload.
+Run this monitor application before loading EmuTOS: its load address can
+otherwise overwrite live OS data.
+
+Once `Ready` appears, press and release keyboard notes. For example:
+
+```text
+90 3C 64 80 3C 00
+```
+
+This means channel-1 Note On for middle C at velocity 100, followed by Note
+Off. Actual channels and velocities depend on the keyboard. Running status
+can omit repeated status bytes; a Note On with velocity zero can mean Note
+Off. Active Sensing (`FE`) and MIDI Clock (`F8`) may arrive without any keys
+being pressed. The display is a byte dump, not a MIDI message decoder.
+
+Serial-console controls (not keys on the music keyboard):
+
+| Key | Action |
+| --- | --- |
+| `s` | Show received-byte count, error observations and last sampled LSR, all hex |
+| `e` or Esc | Return to the monitor using TRAP #14 |
+
+Initialization selects 31,250 baud/8N1, disables UART interrupts and loopback,
+checks divisor/LCR/FIFO readback, and enables/resets the 64-byte RX/TX FIFOs
+with FCR `$27` while DLAB is set. Previously queued MIDI input is discarded.
+CPU interrupts are masked during the diagnostic and the original SR is
+restored on exit. The test leaves the dedicated MIDI UART initialized with
+interrupts disabled; the console configuration is unchanged.
+
+`RX ERROR LSR=$xx` flags overrun (`02`), parity (`04`), framing (`08`) or break
+(`10`). The counter records observations, not the number of lost bytes.
+Check baud, signal polarity, wiring and idle levels if errors occur. The
+hex dump is intended for bring-up; console output can delay polling, so it
+is not a guaranteed lossless recorder under sustained traffic or errors.
+A failed initialization returns to the monitor with a diagnostic; an
+unmapped UART on an old bitstream can instead cause a bus error.
+
+Local checks build a CRC-protected monitor image and run the assembled
+program on the real translated TG68K 68000 core with modeled UART registers.
+All 256 byte values print correctly, line wrapping and status counts match,
+an injected overrun is reported, and normal exit and failed-initialization
+paths return to the monitor. Register checks cover divisor 50, 8N1, FCR `$27`
+with DLAB set, disabled interrupts/loopback, upper-byte MMIO and no MIDI TX.
+This simulation does not validate the physical RX pin, UART sampling or FIFO
+timing.
+
+On 2026-12-13, the user confirmed end-to-end keyboard reception after
+correcting the physical RX connection to H3. The captured stream includes
+Active Sensing (`FE`), channel-1 Note On (`90 53 41`) and velocity-zero note
+releases using running status (`53 00`), with further notes received and a
+successful return to the monitor. No receive-error messages appear in the
+supplied successful log. This establishes basic electrical/UART reception;
+sustained traffic, overflow tests and interrupt-driven EmuTOS reception
+remain follow-ups.

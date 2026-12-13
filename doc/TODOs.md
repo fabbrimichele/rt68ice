@@ -37,7 +37,11 @@ Suggested order; keep each feature in a separate branch.
    Validate reception with standalone loopback and sustained-traffic tests.
    Coordinate receive/FIFO handling with the UART replacement below; direct
    Atari MIDI ACIA compatibility is separate follow-up work. MIDI OUT is
-   complete as recorded above.
+   complete as recorded above. On 2026-12-13, the standalone polling
+   `midi_in_test` confirmed keyboard reception through H3, including Active
+   Sensing, Note On and running-status note releases. See the
+   [monitor MIDI IN test](midi.md#standalone-midi-in-test). Interrupt routing
+   and EmuTOS receive support remain pending.
 2. **Evaluate 68020 mode.** Evaluation on `cpu-68020` now includes the optional
    profiler and RAM-backed cache validity from `main`. CPU smoke tests and the
    cache regression pass. The complete candidate fits at 20,922/24,288 logic
