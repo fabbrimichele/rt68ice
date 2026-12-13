@@ -88,7 +88,17 @@ Suggested order; keep each feature in a separate branch.
    and switching buffers at vertical blank. Preserve the FPGA framebuffer as
    a bring-up fallback where resources permit. Double buffering needs software
    support; it is not automatically enabled for the desktop.
-6. **Add a standalone Forth environment.** Port a 68000-compatible Forth and
+6. **Add PCM audio playback.** Implement timed PCM sample playback for WAV
+   files and sampled effects, with software parsing the WAV header and
+   supplying supported PCM data. Start with one fixed sample format/rate
+   and the existing delta-sigma output; consider an I2S stereo DAC later.
+   Add an SDRAM DMA reader and a small FIFO so the CPU need not feed every
+   sample. Reuse SDRAM arbitration from the video work where practical, and
+   define buffer addresses/lengths, sample rate, start/stop, completion and
+   underrun reporting. Validate sample timing, buffer boundaries, underruns,
+   repeated playback and concurrent video/SD activity. Doom sound and broader
+   audio API compatibility can follow basic playback.
+7. **Add a standalone Forth environment.** Port a 68000-compatible Forth and
    provide serial-console input/output. Allow selection of monitor, Forth or
    EmuTOS at boot; alternatively, start Forth from the monitor as a loadable
    program before adding a boot selector. Define its load address and memory
