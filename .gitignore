@@ -48,3 +48,7 @@ simWorkspace/
 tmp/
 null
 tools/__pycache__/
+/hw/kicad/rt68ice-carrier/rt68ice-carrier/rt68ice-carrier-backups/
+**/#auto_saved_files#
+*.kicad_prl
+*.lck
